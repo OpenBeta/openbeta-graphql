@@ -43,6 +43,14 @@ export default class TickDataSource extends MongoDataSource<TickType> {
   }
 
   /**
+   * Find a tick by its MongoDB _id. Used for ownership checks.
+   * @param _id tick MongoDB id
+   */
+  async getTickById (_id: mongoose.Types.ObjectId): Promise<TickType | null> {
+    return await this.tickModel.findOne({ _id }).lean()
+  }
+
+  /**
    * Takes in the MongoDB _id value of the tick and deletes that tick
    * @param _id
    */
