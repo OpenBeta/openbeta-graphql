@@ -1,0 +1,97 @@
+# CodeRabbit configuration for OpenBeta/openbeta-graphql (GraphQL API backend)
+# Docs: https://docs.coderabbit.ai/reference/configuration
+
+language: en-US
+
+reviews:
+  profile: chill
+  high_level_summary: true
+  changed_files_summary: true
+  assess_linked_issues: true
+  related_issues: true
+  related_prs: true
+  sequence_diagrams: false
+  in_progress_fortune: false
+  poem: false
+
+  auto_approvals:
+    enabled: false
+
+  auto_review:
+    enabled: true
+    drafts: false
+    auto_incremental_review: true
+    ignore_title_keywords:
+      - "WIP"
+      - "DO NOT MERGE"
+    base_branches:
+      - "^develop$"
+
+  path_filters:
+    - "!yarn.lock"
+    - "!build/**"
+    - "!db-dumps/**"
+    - "!**/*.tar.gz"
+
+  path_instructions:
+    - path: "src/graphql/schema/**"
+      instructions: |
+        GraphQL schema contract. The mobile app introspects the schema and pins a
+        snapshot, and the web frontend depends on it. Changes should be additive and
+        backward-compatible: flag removed/renamed fields, tightened nullability,
+        changed argument types/defaults, or changed return types. Call out when a
+        schema change requires coordinating with mobile clients.
+
+    - path: "src/graphql/**"
+      instructions: |
+        Resolvers and mutations. Check authentication/authorization role checks,
+        input validation, error handling, and query efficiency (N+1 queries, missing
+        projections/pagination). Ensure resolver behavior matches the .gql schema.
+
+    - path: "src/model/**"
+      instructions: |
+        Data sources and domain logic. Review Mongoose queries/aggregations for
+        correctness, pagination, index usage, mutation atomicity, and validation
+        (ticks, grades, edits, change-log history). Flag DB lookups inside loops and
+        other N+1 patterns. Keep area/climb data integrity invariants intact.
+
+    - path: "src/db/**"
+      instructions: |
+        Schemas, types, migrations, importers, and exporters. Check data integrity,
+        backward compatibility of migrations, index definitions, Typesense indexing
+        parity, and importer transformations. Do not log secrets or personal data.
+
+    - path: "src/auth/**"
+      instructions: |
+        Authentication/authorization is security-sensitive. Verify role checks and
+        token handling. LOCAL_DEV_BYPASS_AUTH must only apply to local development
+        and must never weaken production auth paths.
+
+    - path: "src/model/__tests__/AreaDataSource.test.ts"
+      instructions: |
+        Note: the image-byte-summing tests in this file have a known pre-existing
+        failure on unmodified develop. Do not report it as a regression introduced
+        by this PR unless the diff touches the relevant image-handling logic.
+
+    - path: "**/__tests__/**"
+      instructions: |
+        Tests use Jest with in-memory MongoDB fixtures. Check that bug fixes include
+        behavior-focused regression tests for the failure case, auth setup/cleanup is
+        correct, and tests are not order-dependent or timing-flaky.
+
+    - path: "package.json"
+      instructions: |
+        Flag unrelated dependency/engine changes as out of scope. Engines currently
+        require Node >=18.20.0 <19; Node/toolchain upgrades and Jest-to-Vitest or
+        lint migrations should be separate focused PRs, not mixed with fixes.
+
+    - path: ".github/workflows/**"
+      instructions: |
+        Check workflow triggers, Node version alignment, secret usage, and deploy
+        conditions carefully; flag permission or secret exposure risks.
+
+  tools:
+    eslint:
+      enabled: false
+    biome:
+      enabled: false
