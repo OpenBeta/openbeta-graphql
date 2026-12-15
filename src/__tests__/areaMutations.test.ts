@@ -149,7 +149,7 @@ describe('area GraphQL mutations', () => {
     expect(res.body.errors[0].message).toBe('Must provide both latitude and longitude')
   })
 
-  it.skip('sets the destination flag with setDestinationFlag — SKIPPED: discovered bug, mutation returns Mongo UpdateResult instead of Area (issue pending)', async () => {
+  it.skip('sets the destination flag with setDestinationFlag — SKIPPED: issue #495 (mutation returns Mongo UpdateResult instead of Area)', async () => {
     const res = await queryAPI({
       app,
       query: `
