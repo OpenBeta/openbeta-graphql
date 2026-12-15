@@ -41,7 +41,9 @@ export const isBuilderServiceAccount = rule()(async (parent, args, ctx: Context,
 export const isValidEmail = inputRule()(
   (yup) =>
     yup.object({
-      email: yup.string().email('Please provide a valid email')
+      input: yup.object({
+        email: yup.string().email('Please provide a valid email')
+      })
     }),
   { abortEarly: false }
 )
