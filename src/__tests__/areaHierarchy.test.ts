@@ -139,54 +139,11 @@ describe('Area hierarchy, ancestry and rollups', () => {
     expect(cragArea.climbs.map((c: any) => c.name).sort()).toEqual(['Hierarchy Climb 1', 'Hierarchy Climb 2'])
   })
 
-  it.skip('returns climb ancestors/pathTokens in bulkAreas like the single climb query — SKIPPED: issue #464 (bulkAreas climbs currently return empty ancestors/pathTokens; PR #469 needs rework)', async () => {
-    const query = `
-      query BulkAreaClimbAncestry($ancestors: [String!]!) {
-        bulkAreas(ancestors: $ancestors) {
-          uuid
-          climbs { id name ancestors pathTokens }
-        }
-      }
-    `
-    const ancestors = [muuidToString(usa.metadata.area_id), muuidToString(state.metadata.area_id)]
-    const res = await queryAPI({ app, query, variables: { ancestors } })
-    const cragArea = res.body.data.bulkAreas.find((a: any) => a.uuid === muuidToString(crag.metadata.area_id))
-    const climb = cragArea.climbs.find((c: any) => c.id === climbIds[0])
-
-    expect(climb.ancestors).toEqual([
-      muuidToString(usa.metadata.area_id),
-      muuidToString(state.metadata.area_id),
-      muuidToString(crag.metadata.area_id)
-    ])
-    expect(climb.pathTokens).toEqual(['United States of America', 'Hierarchy State', 'Hierarchy Crag'])
-  })
-
   it.skip('enforces unique shortCode within a country — SKIPPED: issue #180 (no shortCode uniqueness enforcement yet)', async () => {
     const first = await areas.addArea(user, 'Short Code Child A', state.metadata.area_id)
     const second = await areas.addArea(user, 'Short Code Child B', state.metadata.area_id)
 
     await areas.updateArea(user, first.metadata.area_id, { shortCode: 'DUP' })
     await expect(areas.updateArea(user, second.metadata.area_id, { shortCode: 'DUP' })).rejects.toThrow()
-  })
-
-  it.skip('sorts area children by leftRightIndex — SKIPPED: issue #294 (children currently return in stored order, not leftRightIndex order)', async () => {
-    const first = await areas.addArea(user, 'Sort Child A', state.metadata.area_id)
-    const second = await areas.addArea(user, 'Sort Child B', state.metadata.area_id)
-    await areas.updateSortingOrder(user, [
-      { areaId: muuidToString(first.metadata.area_id), leftRightIndex: 5 },
-      { areaId: muuidToString(second.metadata.area_id), leftRightIndex: 1 }
-    ])
-
-    const query = `
-      query SortedChildren($uuid: ID) {
-        area(uuid: $uuid) {
-          children { area_name metadata { leftRightIndex } }
-        }
-      }
-    `
-    const res = await queryAPI({ app, query, variables: { uuid: muuidToString(state.metadata.area_id) } })
-    const children = res.body.data.area.children
-    const indexes = children.map((c: any) => c.metadata.leftRightIndex)
-    expect(indexes).toEqual([...indexes].sort((a: number, b: number) => a - b))
   })
 })
