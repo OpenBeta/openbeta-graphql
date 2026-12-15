@@ -221,6 +221,8 @@ const resolvers = {
       if (parent.children.length > 0) {
         const rs = await areas.findManyByIds(parent.children)
         return rs
+          .filter((area): area is AreaType => area != null)
+          .sort((a, b) => (a.metadata?.leftRightIndex ?? -1) - (b.metadata?.leftRightIndex ?? -1))
       }
       return []
     },
