@@ -112,7 +112,7 @@ export default class MutableAreaDataSource extends AreaDataSource {
     }]
     const opts = { new: true, session, timestamps: false } // return newly updated doc
     return await this.areaModel
-      .updateOne(filter, update, opts).orFail().lean()
+      .findOneAndUpdate(filter, update, opts).orFail().lean()
   }
 
   /**

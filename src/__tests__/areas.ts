@@ -197,4 +197,47 @@ describe('areas API', () => {
     expect(areaResult.mediaPagination.mediaConnection.pageInfo.totalItems).toBe(11)
     expect(areaResult.mediaPagination.mediaConnection.pageInfo.hasNextPage).toBe(true)
   })
+
+  it('sets the destination flag and returns the updated area (issue #495)', async () => {
+    const query = `
+      mutation SetDestinationFlag($input: DestinationFlagInput) {
+        setDestinationFlag(input: $input) {
+          uuid
+          area_name
+          metadata { isDestination }
+        }
+      }
+    `
+    const response = await queryAPI({
+      query,
+      operationName: 'SetDestinationFlag',
+      variables: {
+        input: { id: muuidToString(ca.metadata.area_id), flag: true }
+      },
+      userUuid,
+      roles: ['editor'],
+      app
+    })
+
+    expect(response.statusCode).toBe(200)
+    expect(response.body.errors).toBeUndefined()
+    expect(response.body.data.setDestinationFlag).toEqual(expect.objectContaining({
+      uuid: muuidToString(ca.metadata.area_id),
+      area_name: 'CA',
+      metadata: expect.objectContaining({ isDestination: true })
+    }))
+
+    const persisted = await queryAPI({
+      query: `
+        query Area($input: ID) {
+          area(uuid: $input) { metadata { isDestination } }
+        }
+      `,
+      operationName: 'Area',
+      variables: { input: muuidToString(ca.metadata.area_id) },
+      userUuid,
+      app
+    })
+    expect(persisted.body.data.area.metadata.isDestination).toBe(true)
+  })
 })
