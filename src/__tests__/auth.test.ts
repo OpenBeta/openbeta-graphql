@@ -28,7 +28,7 @@ interface ProtectedMutationCase {
   knownMediaOwnershipBug?: string
 }
 
-const MEDIA_OWNERSHIP_BUG = 'MediaDataSource.isMediaOwner() returns true for any authenticated user (Array != null bug) — non-owner rejection currently fails; discovered 2026-12-15, issue pending'
+const MEDIA_OWNERSHIP_BUG = 'MediaDataSource.isMediaOwner() returns true for any authenticated user (Array != null bug) — non-owner rejection currently fails; tracked in issue #496'
 
 const MEDIA_ID = '64b7f0a1f0a1f0a1f0a1f0a1'
 

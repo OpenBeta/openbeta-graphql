@@ -25,7 +25,7 @@ describe('tag GraphQL queries', () => {
     await inMemoryDB?.close()
   })
 
-  it.skip('returns tags matching requested ids via getTags — SKIPPED: discovered bug, TagQueries not wired into GraphQL Query resolvers (issue pending)', async () => {
+  it.skip('returns tags matching requested ids via getTags — SKIPPED: issue #497 (TagQueries not wired into GraphQL Query resolvers)', async () => {
     const TagModel = getTagModel()
     const tag1 = await TagModel.create({
       mediaUrl: 'https://example.com/one.jpg',
@@ -69,7 +69,7 @@ describe('tag GraphQL queries', () => {
     ])
   })
 
-  it.skip('returns an empty list when no tag ids match — SKIPPED: discovered bug, TagQueries not wired into GraphQL Query resolvers (issue pending)', async () => {
+  it.skip('returns an empty list when no tag ids match — SKIPPED: issue #497 (TagQueries not wired into GraphQL Query resolvers)', async () => {
     const query = `
       query GetTags($input: GetTagInput) {
         getTags(input: $input) { tag { _id } }
