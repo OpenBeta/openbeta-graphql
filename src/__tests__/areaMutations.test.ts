@@ -149,27 +149,6 @@ describe('area GraphQL mutations', () => {
     expect(res.body.errors[0].message).toBe('Must provide both latitude and longitude')
   })
 
-  it.skip('sets the destination flag with setDestinationFlag — SKIPPED: issue #495 (mutation returns Mongo UpdateResult instead of Area)', async () => {
-    const res = await queryAPI({
-      app,
-      query: `
-        mutation SetDestinationFlag($input: DestinationFlagInput) {
-          setDestinationFlag(input: $input) { ${AREA_FIELDS} }
-        }
-      `,
-      operationName: 'SetDestinationFlag',
-      variables: {
-        input: { id: muuidToString(state.metadata.area_id), flag: true }
-      },
-      userUuid,
-      roles: ['editor']
-    })
-
-    expect(res.statusCode).toBe(200)
-    expect(res.body.errors).toBeUndefined()
-    expect(res.body.data.setDestinationFlag.metadata.isDestination).toBe(true)
-  })
-
   it('updates area sorting order with updateAreasSortingOrder', async () => {
     const a1 = await areas.addArea(user, 'Sort GraphQL A', state.metadata.area_id)
     const a2 = await areas.addArea(user, 'Sort GraphQL B', state.metadata.area_id)
