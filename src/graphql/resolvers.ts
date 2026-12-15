@@ -240,15 +240,24 @@ const resolvers = {
       if ((node?.climbs?.length ?? 0) === 0) {
         return []
       }
+      const enrichClimb = (climb: any): any => {
+        const plain = typeof climb?.toObject === 'function' ? climb.toObject() : climb
+        return {
+          ...plain,
+          ancestors: plain.ancestors ?? node.ancestors,
+          pathTokens: plain.pathTokens ?? node.pathTokens
+        }
+      }
       const result = node.climbs
       // Test to see if we have actual climb object returned from findOneAreaByUUID()
       const isClimbTypeArray = (x: any[]): x is ClimbType[] => x[0].name != null
       if (isClimbTypeArray(result)) {
-        return result
+        return result.map(enrichClimb)
       }
 
       // List of IDs, we need to convert them into actual climbs
-      return await areas.findManyClimbsByUuids(result as MUUID[])
+      const resolved = await areas.findManyClimbsByUuids(result as MUUID[])
+      return resolved.map(enrichClimb)
     },
 
     metadata: (node: AreaType) => {
