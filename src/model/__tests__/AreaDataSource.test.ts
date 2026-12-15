@@ -78,7 +78,7 @@ describe("Test area data source", () => {
             const area = await addArea()
             const media = MutableMediaDataSource.getInstance()
             const [object] = await media.addMediaObjects([mediaInput(0)])
-            media.upsertEntityTag({ entityType: 1, entityUuid: area.metadata.area_id, mediaId: object._id })
+            await media.upsertEntityTag({ entityType: 1, entityUuid: area.metadata.area_id, mediaId: object._id })
             const val = await areas.computeImageByteSum(area.metadata.area_id)
             expect(val).toBe(object.size)
         })
@@ -91,13 +91,11 @@ describe("Test area data source", () => {
             for (const idx of Array.from({ length: 10}).map((_, idx) => idx)) {
                 child = await addArea(undefined, { parent: child.metadata.area_id})
                 const [object] = await media.addMediaObjects([mediaInput((idx + 1) * 10)])
-                media.upsertEntityTag({ entityType: 1, entityUuid: child.metadata.area_id, mediaId: object._id })
+                await media.upsertEntityTag({ entityType: 1, entityUuid: child.metadata.area_id, mediaId: object._id })
+                sizeAccumulator += object.size
 
                 // We always query the top level
-                expect(await areas.computeImageByteSum(area.metadata.area_id).then(d => {
-                    sizeAccumulator += d
-                    return sizeAccumulator
-                })).toBe(sizeAccumulator)
+                expect(await areas.computeImageByteSum(area.metadata.area_id)).toBe(sizeAccumulator)
                 // equally, we expect the child to not get reverse-polluted
                 expect(await areas.computeImageByteSum(child.metadata.area_id)).toBe(object.size)
             }
@@ -117,7 +115,7 @@ describe("Test area data source", () => {
                 grade: "6c+"
             }])
 
-            media.upsertEntityTag({ entityType: 0, entityUuid: muuid.from(climb), mediaId: object._id })
+            await media.upsertEntityTag({ entityType: 0, entityUuid: muuid.from(climb), mediaId: object._id })
             expect(await areas.computeImageByteSum(area.metadata.area_id)).toBe(object.size)
         })
     })
