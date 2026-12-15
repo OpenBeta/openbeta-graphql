@@ -108,6 +108,7 @@ yarn serve
 These links explain the structure and key abstractions of our codebase. It's a good place to start before you go spelunking in the code.
  - [Layers](documentation/layers.md)
  - [Testing](documentation/testing.md)
+ - [Agent guide](AGENTS.md)
 
 ### Troubleshooting
 
