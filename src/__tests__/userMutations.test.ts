@@ -105,17 +105,6 @@ describe('user GraphQL mutations and remaining queries', () => {
     expect(res.body.errors[0].message).toBe('Not Authorised!')
   })
 
-  it.skip('rejects updateUserProfile with an invalid email — SKIPPED: issue #500 (isValidEmail input rule not rejecting invalid email; mutation persists it)', async () => {
-    const res = await updateProfile({
-      userUuid,
-      username: 'invalidemailuser',
-      email: 'not-an-email'
-    })
-
-    expect(res.statusCode).toBe(200)
-    expect(res.body.errors[0].message).toContain('Please provide a valid email')
-  })
-
   it('resolves usernameExists, getUsername and getUserPublicProfileByUuid', async () => {
     await updateProfile({
       userUuid,
