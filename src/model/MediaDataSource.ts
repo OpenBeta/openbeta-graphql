@@ -293,7 +293,7 @@ export default class MediaDataSource extends MongoDataSource<MediaObject> {
      * According to the query planner 'find()' is a cover query
      * whereas `exists()` uses IXSCAN but has more more stages (LIMT and PROJECTION)
      */
-    const doc = await this.mediaObjectModel.find({ _id, userUuid }, { _id: 1 }).lean()
+    const doc = await this.mediaObjectModel.findOne({ _id, userUuid }, { _id: 1 }).lean()
     return doc != null
   }
 
