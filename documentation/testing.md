@@ -136,7 +136,7 @@ Consequences to keep in mind:
 - Test behavior and invariants, not implementation details. For GraphQL changes assert response data/errors and status codes; for data sources assert persisted state and side effects (history/changelog, cascades, rollbacks).
 - Cover negative paths: validation failures, not-found IDs, duplicate values, wrong roles/owners, transaction rollback, malformed input.
 - For bug fixes, add a regression test that fails before the fix and passes after it.
-- For **test-only PRs**, do not add failing tests or new `.skip`/`.todo` tests for unfixed bugs. If a test exposes a bug, document it and link the issue; put the fix plus regression test in a separate PR.
+- For **test-only PRs**, do not add unskipped failing tests for unfixed bugs. A confirmed bug with an open issue may be documented as `it.skip`/`test.skip` with an explicit reason and issue link (CI stays green; the fix PR removes `.skip` so it becomes the regression test). If no issue exists yet, document the bug and add the skipped test once the issue is filed; put the fix plus regression test in a separate PR.
 - Check GitHub issues in `OpenBeta/openbeta-graphql` and linked `OpenBeta/open-tacos` issues before writing tests for a reported bug. Do not encode known-buggy behavior as desired behavior just to get a green suite.
 
 ## Coverage
@@ -154,7 +154,7 @@ Consequences to keep in mind:
 - Node version comes from `package.json` (currently Node 18.20.x).
 - Fork PRs may require maintainer approval before workflow checks run; secrets are not available to fork PRs, so tests must not require secrets.
 - Keep test-only PRs grouped by domain/section rather than one PR per file. Do not mix production refactors into test-only PRs.
-- PR description should include areas covered, commands run, issues checked/linked, coverage impact, and any discovered bugs left for separate fix PRs.
+- PR description should include areas covered, commands run, issues checked/linked, coverage impact, any skipped tests with their issue links/reasons, and any discovered bugs left for separate fix PRs.
 
 ## Known baseline notes
 
