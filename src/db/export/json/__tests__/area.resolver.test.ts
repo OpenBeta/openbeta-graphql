@@ -1,4 +1,4 @@
-import { resolveAreaFileName, resolveAreaSubPath } from './area.resolver'
+import { resolveAreaFileName, resolveAreaSubPath } from '../area.resolver.js'
 import path from 'path'
 
 describe('area resolvers', () => {

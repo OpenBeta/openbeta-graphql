@@ -1,4 +1,5 @@
-import { asyncFileProcessor, Writer } from './async-file.processor'
+import { jest } from '@jest/globals'
+import { asyncFileProcessor, Writer } from '../async-file.processor.js'
 import path from 'path'
 
 interface TestType { name: string, path?: string[] }
@@ -42,7 +43,7 @@ describe('file processor', () => {
   it('should continue batch processing on error', async () => {
     const processor = createProcessor(withFailedWriteOn(testData[0]))
 
-    await expect(processor(testData, 0)).rejects.toContain('Failed to write 1/2 files')
+    await expect(processor(testData, 0)).rejects.toThrow('Failed to write 1/2 files')
 
     assertWriterCalledFor(testData[1])
   })
