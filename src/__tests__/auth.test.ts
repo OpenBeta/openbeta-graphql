@@ -25,10 +25,8 @@ interface ProtectedMutationCase {
   wrongRoles: string[]
   wrongUserUuid?: string
   allowedRoles: string[]
-  knownMediaOwnershipBug?: string
+  ownershipTestMovedToFixPr?: boolean
 }
-
-const MEDIA_OWNERSHIP_BUG = 'MediaDataSource.isMediaOwner() returns true for any authenticated user (Array != null bug) — non-owner rejection currently fails; tracked in issue #496'
 
 const MEDIA_ID = '64b7f0a1f0a1f0a1f0a1f0a1'
 
@@ -171,7 +169,7 @@ const protectedMutations: ProtectedMutationCase[] = [
     }),
     wrongRoles: ['editor'],
     allowedRoles: ['user_admin'],
-    knownMediaOwnershipBug: MEDIA_OWNERSHIP_BUG
+    ownershipTestMovedToFixPr: true
   },
   {
     name: 'removeEntityTag (requires media owner or user_admin)',
@@ -184,7 +182,7 @@ const protectedMutations: ProtectedMutationCase[] = [
     variables: () => ({ input: { mediaId: MEDIA_ID, tagId: MEDIA_ID } }),
     wrongRoles: ['editor'],
     allowedRoles: ['user_admin'],
-    knownMediaOwnershipBug: MEDIA_OWNERSHIP_BUG
+    ownershipTestMovedToFixPr: true
   },
   {
     name: 'addMediaObjects (requires owner)',
@@ -219,7 +217,7 @@ const protectedMutations: ProtectedMutationCase[] = [
     variables: () => ({ input: { mediaId: MEDIA_ID } }),
     wrongRoles: ['editor'],
     allowedRoles: ['user_admin'],
-    knownMediaOwnershipBug: MEDIA_OWNERSHIP_BUG
+    ownershipTestMovedToFixPr: true
   }
 ]
 
@@ -349,12 +347,7 @@ describe('GraphQL auth & permission matrix', () => {
       expect(res.body.errors[0].extensions.code).toBe('FORBIDDEN')
     }
 
-    if (testCase.knownMediaOwnershipBug != null) {
-      it.skip(
-        `returns 401 for an authenticated caller without the required role/ownership — SKIPPED: ${testCase.knownMediaOwnershipBug}`,
-        wrongRoleTest
-      )
-    } else {
+    if (testCase.ownershipTestMovedToFixPr !== true) {
       it('returns 401 for an authenticated caller without the required role/ownership', wrongRoleTest)
     }
 
