@@ -46,6 +46,18 @@ const protectedMutations: ProtectedMutationCase[] = [
     allowedRoles: ['user_admin']
   },
   {
+    name: 'updateOrganization (requires user_admin)',
+    query: `
+      mutation UpdateOrganization($input: OrganizationEditableFieldsInput) {
+        updateOrganization(input: $input) { orgId }
+      }
+    `,
+    operationName: 'UpdateOrganization',
+    variables: (userUuid) => ({ input: { orgId: userUuid } }),
+    wrongRoles: ['editor'],
+    allowedRoles: ['user_admin']
+  },
+  {
     name: 'setDestinationFlag (requires editor)',
     query: `
       mutation SetDestinationFlag($input: DestinationFlagInput) {
@@ -138,6 +150,18 @@ const protectedMutations: ProtectedMutationCase[] = [
     `,
     operationName: 'BulkImportAreas',
     variables: () => ({ input: { areas: [] } }),
+    wrongRoles: ['user_admin'],
+    allowedRoles: ['editor']
+  },
+  {
+    name: 'updateAreasSortingOrder (requires editor)',
+    query: `
+      mutation UpdateAreasSortingOrder($input: [AreaSortingInput]) {
+        updateAreasSortingOrder(input: $input)
+      }
+    `,
+    operationName: 'UpdateAreasSortingOrder',
+    variables: () => ({ input: [] }),
     wrongRoles: ['user_admin'],
     allowedRoles: ['editor']
   },

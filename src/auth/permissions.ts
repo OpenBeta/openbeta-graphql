@@ -1,6 +1,6 @@
 import { GraphQLError } from 'graphql'
 import { allow, and, or, shield } from 'graphql-shield'
-import { isEditor, isMediaOwner, isOwner, isUserAdmin, isValidEmail } from './rules.js'
+import { isEditor, isMediaOwner, isOwner, isTickInputOwner, isTickOwner, isUserAdmin, isValidEmail } from './rules.js'
 
 const permissions = shield({
   Query: {
@@ -8,14 +8,21 @@ const permissions = shield({
   },
   Mutation: {
     addOrganization: isUserAdmin,
+    updateOrganization: isUserAdmin,
     setDestinationFlag: isEditor,
     removeArea: isEditor,
     addArea: isEditor,
     updateArea: isEditor,
+    updateAreasSortingOrder: isEditor,
     updateClimb: isEditor,
     updateClimbs: isEditor,
     deleteClimbs: isEditor,
     bulkImportAreas: isEditor,
+    addTick: isTickInputOwner,
+    deleteTick: isTickOwner,
+    deleteAllTicks: isTickInputOwner,
+    importTicks: isTickInputOwner,
+    editTick: and(isTickOwner, isTickInputOwner),
     updateUserProfile: and(isOwner, isValidEmail),
     addEntityTag: or(isMediaOwner, isUserAdmin),
     removeEntityTag: or(isMediaOwner, isUserAdmin),

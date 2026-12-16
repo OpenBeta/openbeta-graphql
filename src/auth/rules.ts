@@ -1,6 +1,9 @@
+import mongoose from 'mongoose'
+import type { MUUID } from 'uuid-mongodb'
 import { inputRule, rule } from 'graphql-shield'
 
 import MediaDataSource from '../model/MutableMediaDataSource.js'
+import TickDataSource from '../model/TickDataSource.js'
 import { MediaObjectGQLInput } from '../db/MediaObjectTypes.js'
 
 export const isEditor = rule()(async (parent, args, ctx, info) => {
@@ -34,6 +37,46 @@ export const isMediaOwner = rule()(async (parent, args, ctx, info): Promise<bool
   return hasUserUuid && isMediaOwner
 })
 
+/**
+ * True when the authenticated caller owns the tick referenced by `args._id`
+ * or `args.input._id`. Nonexistent ticks pass through so delete/edit remain
+ * idempotent no-ops.
+ */
+export const isTickOwner = rule()(async (parent, args, ctx: Context, info): Promise<boolean> => {
+  const callerUuid = _getCallerUuid(ctx)
+  if (callerUuid == null) return false
+  const rawId = args?._id ?? args?.input?._id
+  if (rawId == null) return false
+
+  let tickId: mongoose.Types.ObjectId
+  try {
+    tickId = new mongoose.Types.ObjectId(rawId)
+  } catch {
+    return false
+  }
+
+  const tick = await TickDataSource.getInstance().getTickById(tickId)
+  if (tick == null) return true
+  return tick.userId === callerUuid
+})
+
+/**
+ * True when the tick payload belongs to the authenticated caller.
+ * Handles addTick/importTicks input, deleteAllTicks userId, and editTick's updatedTick.
+ */
+export const isTickInputOwner = rule()(async (parent, args, ctx: Context, info): Promise<boolean> => {
+  const callerUuid = _getCallerUuid(ctx)
+  if (callerUuid == null) return false
+
+  if (args?.userId != null) return args.userId === callerUuid
+  if (Array.isArray(args?.input)) {
+    return args.input.every((tick) => tick?.userId === callerUuid)
+  }
+  if (args?.input?.updatedTick != null) return args.input.updatedTick.userId === callerUuid
+  if (args?.input?.userId != null) return args.input.userId === callerUuid
+  return false
+})
+
 export const isBuilderServiceAccount = rule()(async (parent, args, ctx: Context, info) => {
   return _hasUserUuid(ctx) && ctx.user.isBuilder
 })
@@ -50,9 +93,10 @@ export const isValidEmail = inputRule()(
 
 interface Context {
   user: {
-    uuid?: string
+    uuid?: MUUID
     isBuilder: boolean
   }
 }
 
 const _hasUserUuid = (ctx: Context): boolean => ctx.user.uuid != null
+const _getCallerUuid = (ctx: Context): string | undefined => ctx.user?.uuid?.toUUID().toString()
