@@ -6,7 +6,7 @@ This guide explains how tests are organised and how to run, write, and extend th
 
 Requirements:
 
-- Node.js 18.20.x (`package.json` engines: `>=18.20.0 <19`)
+- Node.js 22.x (`package.json` engines: `>=22.0.0 <23`; see `.nvmrc`)
 - Yarn 1.x
 - Internet access on first test run if `mongodb-memory-server` needs to download its mongod binary
 
@@ -151,7 +151,7 @@ Consequences to keep in mind:
 
 - `.github/workflows/nodejs.yml` runs on pushes to `develop` and on pull requests.
 - The `test` job starts MongoDB 5 with replica set `rs0`, installs dependencies with `yarn install --immutable`, runs `yarn lint`, sets up the test user, runs `yarn test --ci`, and checks `yarn build-release --noEmit`.
-- Node version comes from `package.json` (currently Node 18.20.x).
+- Node version comes from `.nvmrc` (currently Node 22.x; `package.json` engines require `>=22.0.0 <23`).
 - Fork PRs may require maintainer approval before workflow checks run; secrets are not available to fork PRs, so tests must not require secrets.
 - Keep test-only PRs grouped by domain/section rather than one PR per file. Do not mix production refactors into test-only PRs.
 - PR description should include areas covered, commands run, issues checked/linked, coverage impact, any skipped tests with their issue links/reasons, and any discovered bugs left for separate fix PRs.

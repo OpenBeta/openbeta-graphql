@@ -1,8 +1,11 @@
-import enJson from 'i18n-iso-countries/langs/en.json' assert { type: 'json' }
+import { createRequire } from 'node:module'
 
 import { connectDB, gracefulExit } from '../../index.js'
 import MutableAreaDataSource from '../../../model/MutableAreaDataSource.js'
 import { logger } from '../../../logger.js'
+
+const loadJson = createRequire(import.meta.url)
+const enJson = loadJson('i18n-iso-countries/langs/en.json')
 
 const onConnected = async (): Promise<void> => {
   logger.info('Adding all countries (except USA)')

@@ -1,4 +1,4 @@
-FROM registry.gitlab.com/openbeta/openbeta-nodejs-docker:18
+FROM node:22-bookworm
 
 ENV APP_DIR=/apps/openbeta-graphql
 

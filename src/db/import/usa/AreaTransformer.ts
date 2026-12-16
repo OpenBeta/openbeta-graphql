@@ -1,12 +1,15 @@
 import mongoose from 'mongoose'
 import { geometry, Point } from '@turf/helpers'
 import isoCountries from 'i18n-iso-countries'
-import enJson from 'i18n-iso-countries/langs/en.json' assert { type: 'json' }
+import { createRequire } from 'node:module'
 
 import { getAreaModel } from '../../AreaSchema.js'
 import { AreaType } from '../../AreaTypes'
 import { Tree, AreaNode, createRootNode } from './AreaTree.js'
 import { MUUID } from 'uuid-mongodb'
+
+const loadJson = createRequire(import.meta.url)
+const enJson = loadJson('i18n-iso-countries/langs/en.json')
 
 isoCountries.registerLocale(enJson)
 
