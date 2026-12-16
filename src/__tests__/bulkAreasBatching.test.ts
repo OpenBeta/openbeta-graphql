@@ -79,12 +79,21 @@ describe('bulkAreas field batching (issue #458)', () => {
         entityTag: { entityType: 1, entityId: muuidToString(cragA.metadata.area_id) }
       }
     ]
-    await media.addMediaObjects(mediaInputs)
+    const addedMedia = await media.addMediaObjects(mediaInputs)
+    await media.upsertEntityTag({
+      mediaId: addedMedia[0]._id,
+      entityUuid: cragA.metadata.area_id,
+      entityType: 1
+    })
 
     await organizations.addOrganization(user, OrgType.localClimbingOrganization, {
       displayName: 'Batching Org',
       associatedAreaIds: [state.metadata.area_id],
       excludedAreaIds: [cragB.metadata.area_id]
+    })
+    await organizations.addOrganization(user, OrgType.localClimbingOrganization, {
+      displayName: 'Child Crag Org',
+      associatedAreaIds: [cragA.metadata.area_id]
     })
   })
 
@@ -144,16 +153,23 @@ describe('bulkAreas field batching (issue #458)', () => {
     ])
 
     // Media tagged to state is inherited by state; media on crag A belongs only to crag A.
+    // The state photo is also tagged to crag A, so both areas get two unique photos
+    // (one photo with multiple matching entity tags must not be duplicated per area).
     expect(stateArea.media.map((m: any) => m.mediaUrl).sort()).toEqual([
       '/batching/crag-a.jpg', '/batching/state.jpg'
     ])
-    expect(cragAArea.media.map((m: any) => m.mediaUrl)).toEqual(['/batching/crag-a.jpg'])
+    expect(cragAArea.media.map((m: any) => m.mediaUrl).sort()).toEqual([
+      '/batching/crag-a.jpg', '/batching/state.jpg'
+    ])
     expect(cragBArea.media).toEqual([])
     expect(cragCArea.media).toEqual([])
 
-    // Organization is associated with state (so inherited by descendants), except excluded crag B.
+    // Organization associated with state is inherited by descendants, except excluded crag B.
+    // Organization associated with crag A only appears on crag A (not parent/siblings).
     expect(stateArea.organizations.map((o: any) => o.displayName)).toEqual(['Batching Org'])
-    expect(cragAArea.organizations.map((o: any) => o.displayName)).toEqual(['Batching Org'])
+    expect(cragAArea.organizations.map((o: any) => o.displayName).sort()).toEqual([
+      'Batching Org', 'Child Crag Org'
+    ])
     expect(cragBArea.organizations).toEqual([])
     expect(cragCArea.organizations.map((o: any) => o.displayName)).toEqual(['Batching Org'])
 
@@ -163,6 +179,71 @@ describe('bulkAreas field batching (issue #458)', () => {
     expect(mediaBatchSpy).toHaveBeenCalledTimes(1)
     expect(mediaBatchSpy.mock.calls[0][0]).toHaveLength(4)
     expect(mediaSingleSpy).not.toHaveBeenCalled()
+    expect(organizationsSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('returns the same nested data for a single area query', async () => {
+    const res = await queryAPI({
+      app,
+      query: `
+        query AreaBatching($uuid: ID) {
+          area(uuid: $uuid) {
+            uuid
+            area_name
+            climbs { id name }
+            media { id mediaUrl }
+            organizations { orgId displayName }
+          }
+        }
+      `,
+      operationName: 'AreaBatching',
+      variables: { uuid: muuidToString(cragA.metadata.area_id) }
+    })
+
+    expect(res.statusCode).toBe(200)
+    expect(res.body.errors).toBeUndefined()
+    const area = res.body.data.area
+    expect(area.climbs.map((c: any) => c.id).sort()).toEqual([...climbIdsA].sort())
+    expect(area.media.map((m: any) => m.mediaUrl).sort()).toEqual([
+      '/batching/crag-a.jpg', '/batching/state.jpg'
+    ])
+    expect(area.organizations.map((o: any) => o.displayName).sort()).toEqual([
+      'Batching Org', 'Child Crag Org'
+    ])
+  })
+
+  it('keeps lookup counts constant across many areas', async () => {
+    for (let i = 0; i < 20; i++) {
+      await areas.addArea(user, `Extra Crag ${i}`, state.metadata.area_id)
+    }
+
+    const ancestors = [muuidToString(usa.metadata.area_id), muuidToString(state.metadata.area_id)]
+    const climbsSpy = jest.spyOn(areas, 'findManyClimbsByUuids')
+    const mediaBatchSpy = jest.spyOn(media, 'findMediaByAreaIds')
+    const organizationsSpy = jest.spyOn(organizations, 'findOrganizationsByFilter')
+
+    const res = await queryAPI({
+      app,
+      query: `
+        query BulkAreasBatch($ancestors: [String!]!) {
+          bulkAreas(ancestors: $ancestors, limit: 100) {
+            uuid
+            climbs { id }
+            media { id }
+            organizations { orgId }
+          }
+        }
+      `,
+      operationName: 'BulkAreasBatch',
+      variables: { ancestors }
+    })
+
+    expect(res.statusCode).toBe(200)
+    expect(res.body.errors).toBeUndefined()
+    expect(res.body.data.bulkAreas).toHaveLength(24)
+    expect(climbsSpy).toHaveBeenCalledTimes(1)
+    expect(mediaBatchSpy).toHaveBeenCalledTimes(1)
+    expect(mediaBatchSpy.mock.calls[0][0]).toHaveLength(24)
     expect(organizationsSpy).toHaveBeenCalledTimes(1)
   })
 })
