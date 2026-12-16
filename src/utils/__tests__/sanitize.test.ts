@@ -21,6 +21,13 @@ describe('sanitize utilities', () => {
       expect(sanitize('<ul><li>one</li></ul><ol><li>two</li></ol><br>'))
         .toBe('<ul><li>one</li></ul><ol><li>two</li></ol><br />')
     })
+
+    it('handles comments, malformed nesting, entities and attributes with the pinned htmlparser2 parser', () => {
+      expect(sanitize('<!-- note --><p>Hello <strong>world</strong> &amp; <a href="https://openbeta.io" onclick="x()">link</a></p>'))
+        .toBe('<p>Hello <strong>world</strong> &amp; <a href="https://openbeta.io">link</a></p>')
+      expect(sanitize('<div><p>Line 1<br>Line 2</p><script>bad()</script><p><b>bold <i>italic</b></i></p></div>'))
+        .toBe('<p>Line 1<br />Line 2</p><p><b>bold <i>italic</i></b></p>')
+    })
   })
 
   describe('sanitizeStrict', () => {
