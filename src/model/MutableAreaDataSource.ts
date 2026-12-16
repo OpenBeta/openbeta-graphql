@@ -3,14 +3,14 @@ import { geometry, Point } from '@turf/helpers'
 import { GraphQLError } from 'graphql'
 import { ApolloServerErrorCode } from '@apollo/server/errors'
 import isoCountries from 'i18n-iso-countries'
-import enJson from 'i18n-iso-countries/langs/en.json' assert {type: 'json'}
+import { createRequire } from 'node:module'
 import { produce } from 'immer'
 import mongoose, { ClientSession } from 'mongoose'
 import { NIL, v5 as uuidv5 } from 'uuid'
 import muuid, { MUUID } from 'uuid-mongodb'
 
 import { GradeContexts } from '../GradeUtils.js'
-import CountriesLngLat from '../data/countries-with-lnglat.json' assert {type: 'json'}
+import CountriesLngLat from '../data/countries-with-lnglat.js'
 import {
   AreaDocumnent,
   AreaEditableFieldsType,
@@ -31,6 +31,9 @@ import AreaDataSource from './AreaDataSource.js'
 import ChangeLogDataSource from './ChangeLogDataSource.js'
 import { withTransaction } from '../utils/helpers.js'
 import { getAreaModel } from '../db/AreaSchema.js'
+
+const loadJson = createRequire(import.meta.url)
+const enJson = loadJson('i18n-iso-countries/langs/en.json')
 
 isoCountries.registerLocale(enJson)
 

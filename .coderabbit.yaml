@@ -82,7 +82,7 @@ reviews:
     - path: "package.json"
       instructions: |
         Flag unrelated dependency/engine changes as out of scope. Engines currently
-        require Node >=18.20.0 <19; Node/toolchain upgrades and Jest-to-Vitest or
+        require Node >=22.0.0 <23; Node/toolchain upgrades and Jest-to-Vitest or
         lint migrations should be separate focused PRs, not mixed with fixes.
 
     - path: ".github/workflows/**"

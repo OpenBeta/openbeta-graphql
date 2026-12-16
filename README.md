@@ -74,7 +74,7 @@ When configuring it for development, it should be fine to leave auth disabled, s
 #### Requirements
 
 - [Docker](https://docs.docker.com/get-docker)
-- [Node.js](https://nodejs.org) (v16.14.0 or later)
+- [Node.js](https://nodejs.org) (v22.x LTS; see `.nvmrc` / `package.json` engines)
 - [yarn](https://yarnpkg.com/getting-started/install)
 - `mongorestore` command-line utility (you have to install the entire [MongoDB Database Tools](https://www.mongodb.com/docs/database-tools/installation/installation/))
 - [wget](https://www.gnu.org/software/wget/) (used for retrieving the remote file for seeding your local database)
