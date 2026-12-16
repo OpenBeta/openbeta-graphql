@@ -83,6 +83,29 @@ export default class MutableAreaDataSource extends AreaDataSource {
     }
   }
 
+  private async validateUniqueShortCode (shortCode: string, area: AreaDocumnent, session: ClientSession): Promise<void> {
+    const normalized = shortCode.trim().toUpperCase()
+    if (normalized === '') return
+
+    // Short codes are unique within a country (the root ancestor).
+    const rootAreaUuid = area.ancestors.split(',')[0]
+    const escapedRootUuid = rootAreaUuid.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const duplicate = await this.areaModel.findOne({
+      shortCode: normalized,
+      ancestors: { $regex: new RegExp(`^${escapedRootUuid}(?:,|$)`) },
+      _id: { $ne: area._id },
+      _deleting: { $eq: null }
+    }).session(session)
+
+    if (duplicate != null) {
+      throw new GraphQLError(`[${normalized}]: This short code already exists for another area in this country`, {
+        extensions: {
+          code: ApolloServerErrorCode.BAD_USER_INPUT
+        }
+      })
+    }
+  }
+
   async setDestinationFlag (user: MUUID, uuid: MUUID, flag: boolean): Promise<AreaType | null> {
     const session = await this.areaModel.startSession()
     let ret: AreaType | null = null
@@ -426,6 +449,10 @@ export default class MutableAreaDataSource extends AreaDataSource {
         await this.validateUniqueAreaName(areaName, await this.areaModel.findOne({ children: area._id }).session(session))
       }
 
+      if (shortCode != null && area.pathTokens.length > 1) {
+        await this.validateUniqueShortCode(shortCode, area, session)
+      }
+
       const opType = OperationType.updateArea
       const change = await ChangeLogDataSource.getInstance().create(session, user, opType)
 
@@ -455,7 +482,7 @@ export default class MutableAreaDataSource extends AreaDataSource {
         await this.updatePathTokens(session, _change, area, sanitizedName)
       }
 
-      if (shortCode != null) area.set({ shortCode: shortCode.toUpperCase() })
+      if (shortCode != null) area.set({ shortCode: shortCode.trim().toUpperCase() })
       if (isDestination != null) area.set({ 'metadata.isDestination': isDestination })
       if (isLeaf != null) area.set({ 'metadata.leaf': isLeaf })
       if (isBoulder != null) {
