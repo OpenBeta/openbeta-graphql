@@ -54,6 +54,38 @@ describe('export query generators', () => {
     expect(chunks).toEqual([])
   })
 
+  it('serializes exported climb _id and area ids as canonical UUID strings (issue #298)', async () => {
+    const areas = MutableAreaDataSource.getInstance()
+    const climbs = MutableClimbDataSource.getInstance()
+    const usa = await areas.addCountry('usa')
+    const state = await areas.addArea(user, 'Export UUID State', usa.metadata.area_id)
+    const crag = await areas.addArea(user, 'Export UUID Crag', state.metadata.area_id)
+    const [climbId] = await climbs.addOrUpdateClimbs(user, crag.metadata.area_id, [
+      { name: 'Export UUID Route', disciplines: { sport: true }, grade: '5.9' }
+    ])
+    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+    const climbChunks: any[][] = []
+    for await (const chunk of getAllClimbs(10)) {
+      climbChunks.push(chunk)
+    }
+    const exportedClimbs = JSON.parse(JSON.stringify(climbChunks.flat()))
+    expect(exportedClimbs).toHaveLength(1)
+    expect(exportedClimbs[0]._id).toMatch(uuidPattern)
+    expect(exportedClimbs[0]._id).toBe(climbId)
+
+    const areaChunks: any[][] = []
+    for await (const chunk of getAllAreas(10)) {
+      areaChunks.push(chunk)
+    }
+    const exportedAreas = JSON.parse(JSON.stringify(areaChunks.flat()))
+    const exportedCrag = exportedAreas.find((a: any) => a.area_name === 'Export UUID Crag')
+    expect(exportedCrag.metadata.area_id).toMatch(uuidPattern)
+    expect(exportedCrag.metadata.area_id).toBe(muuidToString(crag.metadata.area_id))
+    expect(exportedCrag.climbs[0]._id).toMatch(uuidPattern)
+    expect(exportedCrag.climbs[0]._id).toBe(climbId)
+  })
+
   it('getAllClimbs streams climbs with parent area ancestors and pathTokens', async () => {
     const areas = MutableAreaDataSource.getInstance()
     const climbs = MutableClimbDataSource.getInstance()
