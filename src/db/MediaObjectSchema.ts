@@ -40,15 +40,19 @@ const schema = new Schema<MediaObject>({
 /**
  * Additional indices
  */
+
+/**
+ * For filtering media objects with/without tags
+ */
 schema.index({
-  /**
-   * For filtering media objects with/without tags
-   */
-  entityTags: 1,
-  /**
-   * For sorting media objects by insertion order
-   */
-  createdAt: -1 // ascending, more recent first
+  entityTags: 1
+})
+
+/**
+ * For sorting media objects by insertion order
+ */
+schema.index({
+  createdAt: -1 // descending, more recent first
 })
 
 /**
