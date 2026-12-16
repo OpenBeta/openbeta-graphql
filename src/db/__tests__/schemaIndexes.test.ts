@@ -1,7 +1,7 @@
 import { getMediaObjectModel } from '../MediaObjectSchema.js'
 
 describe('database schema indexes', () => {
-  it.skip('declares separate entityTags and createdAt indexes instead of a compound index — SKIPPED: issue #289 (compound entityTags + createdAt index still present)', () => {
+  it('declares separate entityTags and createdAt indexes instead of a compound index (issue #289)', () => {
     const indexes = getMediaObjectModel().schema.indexes().map(([fields]) => fields)
     const compoundIndex = indexes.find(fields => fields.entityTags != null && fields.createdAt != null)
     expect(compoundIndex).toBeUndefined()
