@@ -30,11 +30,18 @@ export default async function streamListener (): Promise<ChangeStream> {
  * The test stream listener awaits all change events
  */
 export async function testStreamListener (callback?: (change: ChangeStreamDocument) => void): Promise<ChangeStream> {
+  const stream = await createChangeStream()
   // eslint-disable-next-line @typescript-eslint/no-misused-promises
-  return (await createChangeStream()).on('change', async (change: ChangeStreamDocument) => {
+  stream.on('change', async (change: ChangeStreamDocument) => {
     await onChange(change)
     if (callback != null) callback(change)
   })
+  // A change still in flight when a test suite closes the stream emits an error.
+  // Ignore it so it does not fail the suite as an unhandled error.
+  stream.on('error', (error: Error) => {
+    if (!stream.closed) throw error
+  })
+  return stream
 }
 
 async function createChangeStream (): Promise<ChangeStream> {
