@@ -1,11 +1,13 @@
 import { ApolloServer } from '@apollo/server'
 import express from 'express'
+import { GraphQLError } from 'graphql'
 import muuid from 'uuid-mongodb'
 
 import { InMemoryDB } from '../utils/inMemoryDB.js'
 import { muuidToString } from '../utils/helpers.js'
-import { queryAPI, setUpServer } from '../utils/testUtils.js'
+import { FAKE_MEDIA_METADATA, fakeMediaMetadataProbe, queryAPI, setUpServer } from '../utils/testUtils.js'
 import MutableAreaDataSource from '../model/MutableAreaDataSource.js'
+import MutableMediaDataSource from '../model/MutableMediaDataSource.js'
 import { AreaType } from '../db/AreaTypes.js'
 
 const ADD_MEDIA = `
@@ -80,7 +82,7 @@ describe('media GraphQL mutations', () => {
     height: 600,
     format: 'jpeg',
     size: 12345,
-    mediaUrl: `/media-mutation/${muuidToString(muuid.v4())}.jpg`,
+    mediaUrl: `/u/${userUuid}/${muuidToString(muuid.v4())}.jpg`,
     ...overrides
   })
 
@@ -99,9 +101,9 @@ describe('media GraphQL mutations', () => {
   }
 
   it('adds media objects and resolves them through the media query', async () => {
-    const created = await addMedia({ mediaUrl: '/media-mutation/photo1.jpg' })
+    const created = await addMedia({ mediaUrl: `/u/${userUuid}/photo1.jpg` })
     expect(created).toEqual(expect.objectContaining({
-      mediaUrl: '/media-mutation/photo1.jpg',
+      mediaUrl: `/u/${userUuid}/photo1.jpg`,
       width: 800,
       height: 600,
       format: 'jpeg',
@@ -119,7 +121,7 @@ describe('media GraphQL mutations', () => {
     expect(mediaRes.body.errors).toBeUndefined()
     expect(mediaRes.body.data.media).toEqual(expect.objectContaining({
       id: created.id,
-      mediaUrl: '/media-mutation/photo1.jpg',
+      mediaUrl: `/u/${userUuid}/photo1.jpg`,
       width: 800,
       height: 600,
       format: 'jpeg',
@@ -130,18 +132,104 @@ describe('media GraphQL mutations', () => {
   })
 
   it('rejects duplicate mediaUrl values', async () => {
-    await addMedia({ mediaUrl: '/media-mutation/duplicate.jpg' })
+    await addMedia({ mediaUrl: `/u/${userUuid}/duplicate.jpg` })
     const res = await queryAPI({
       app,
       query: ADD_MEDIA,
       operationName: 'AddMediaObjects',
-      variables: { input: [mediaInput({ mediaUrl: '/media-mutation/duplicate.jpg' })] },
+      variables: { input: [mediaInput({ mediaUrl: `/u/${userUuid}/duplicate.jpg` })] },
       userUuid,
       roles: []
     })
 
     expect(res.statusCode).toBe(200)
     expect(res.body.errors).toBeDefined()
+    expect(res.body.data.addMediaObjects).toBeNull()
+  })
+
+  it('stores metadata read from the uploaded file instead of client values', async () => {
+    const created = await addMedia({
+      width: 0,
+      height: 0,
+      format: 'png',
+      size: 0
+    })
+
+    expect(created).toEqual(expect.objectContaining(FAKE_MEDIA_METADATA))
+  })
+
+  it('adds media objects without client file metadata', async () => {
+    const res = await queryAPI({
+      app,
+      query: ADD_MEDIA,
+      operationName: 'AddMediaObjects',
+      variables: { input: [{ userUuid, mediaUrl: `/u/${userUuid}/no-metadata.jpg` }] },
+      userUuid,
+      roles: []
+    })
+
+    expect(res.statusCode).toBe(200)
+    expect(res.body.errors).toBeUndefined()
+    expect(res.body.data.addMediaObjects[0]).toEqual(expect.objectContaining({
+      mediaUrl: `/u/${userUuid}/no-metadata.jpg`,
+      ...FAKE_MEDIA_METADATA
+    }))
+  })
+
+  it('rejects media whose uploaded file cannot be read', async () => {
+    const media = MutableMediaDataSource.getInstance()
+    media.metadataProbe = {
+      probe: async (mediaUrl) => { throw new GraphQLError(`Media file not found: ${mediaUrl}`) }
+    }
+
+    try {
+      const res = await queryAPI({
+        app,
+        query: ADD_MEDIA,
+        operationName: 'AddMediaObjects',
+        variables: { input: [mediaInput({ mediaUrl: `/u/${userUuid}/missing.jpg` })] },
+        userUuid,
+        roles: []
+      })
+
+      expect(res.statusCode).toBe(200)
+      expect(res.body.errors[0].message).toBe(`Media file not found: /u/${userUuid}/missing.jpg`)
+      expect(res.body.data.addMediaObjects).toBeNull()
+    } finally {
+      media.metadataProbe = fakeMediaMetadataProbe
+    }
+  })
+
+  it.each([
+    '/u/other-user/photo.jpg',
+    '/photo.jpg'
+  ])('rejects mediaUrl %s outside the uploader\'s folder', async (mediaUrl) => {
+    const res = await queryAPI({
+      app,
+      query: ADD_MEDIA,
+      operationName: 'AddMediaObjects',
+      variables: { input: [mediaInput({ mediaUrl })] },
+      userUuid,
+      roles: []
+    })
+
+    expect(res.statusCode).toBe(200)
+    expect(res.body.errors[0].extensions.code).toBe('BAD_USER_INPUT')
+    expect(res.body.data.addMediaObjects).toBeNull()
+  })
+
+  it('rejects adding more than 10 media objects at once', async () => {
+    const res = await queryAPI({
+      app,
+      query: ADD_MEDIA,
+      operationName: 'AddMediaObjects',
+      variables: { input: Array.from({ length: 11 }, () => mediaInput()) },
+      userUuid,
+      roles: []
+    })
+
+    expect(res.statusCode).toBe(200)
+    expect(res.body.errors[0].extensions.code).toBe('BAD_USER_INPUT')
     expect(res.body.data.addMediaObjects).toBeNull()
   })
 

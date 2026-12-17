@@ -204,10 +204,10 @@ type MediaWithTags implements IMediaMetadata {
 
 input NewMediaObjectInput {
   userUuid: ID!
-  width: Int!
-  height: Int!
-  format: String!
-  size: Int!
+  width: Int @deprecated(reason: "Ignored. The server reads it from the uploaded file.")
+  height: Int @deprecated(reason: "Ignored. The server reads it from the uploaded file.")
+  format: String @deprecated(reason: "Ignored. The server reads it from the uploaded file.")
+  size: Int @deprecated(reason: "Ignored. The server reads it from the uploaded file.")
   mediaUrl: String!
   entityTag: EmbeddedEntityInput
 }
