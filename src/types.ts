@@ -10,6 +10,7 @@ import MutableClimbDataSource from './model/MutableClimbDataSource.js'
 import MutableOrganizationDataSource from './model/MutableOrganizationDataSource.js'
 import type UserDataSource from './model/UserDataSource.js'
 import BulkImportDataSource from './model/BulkImportDataSource'
+import type { RequestLoaders } from './graphql/loaders.js'
 
 export enum SortDirection {
   ASC = 1,
@@ -103,6 +104,7 @@ export interface DataSourcesType {
 
 export interface GQLContext {
   dataSources: DataSourcesType
+  loaders?: RequestLoaders
 }
 
 export interface ContextWithAuth extends GQLContext {

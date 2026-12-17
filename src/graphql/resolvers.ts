@@ -236,7 +236,7 @@ const resolvers = {
 
     ancestors: async (parent) => parent.ancestors?.split(',') ?? [],
 
-    climbs: async (node: AreaType, _, { dataSources: { areas } }: GQLContext) => {
+    climbs: async (node: AreaType, _, { dataSources: { areas }, loaders }: GQLContext) => {
       if ((node?.climbs?.length ?? 0) === 0) {
         return []
       }
@@ -255,8 +255,15 @@ const resolvers = {
         return result.map(enrichClimb)
       }
 
-      // List of IDs, we need to convert them into actual climbs
-      const resolved = await areas.findManyClimbsByUuids(result as MUUID[])
+      let resolved: any[]
+      if (loaders != null) {
+        const climbIds = (result as MUUID[]).map(id => id.toUUID().toString())
+        const climbsById = await loaders.climbsById.loadMany(climbIds)
+        resolved = climbIds.map(id => climbsById.get(id)).filter((climb): climb is ClimbType => climb != null)
+      } else {
+        // List of IDs, we need to convert them into actual climbs
+        resolved = await areas.findManyClimbsByUuids(result as MUUID[])
+      }
       return resolved.map(enrichClimb)
     },
 
@@ -283,7 +290,12 @@ const resolvers = {
       })
     },
 
-    media: async (node: any, args: any, { dataSources }: GQLContext) => {
+    media: async (node: any, args: any, { dataSources, loaders }: GQLContext) => {
+      if (loaders != null) {
+        const areaId = node.metadata.area_id.toUUID().toString()
+        const mediaByAreaId = await loaders.mediaByAreaId.loadMany([areaId])
+        return mediaByAreaId.get(areaId) ?? []
+      }
       const { media } = dataSources
       return await media.findMediaByAreaId(node.metadata.area_id, null)
     },
@@ -295,7 +307,10 @@ const resolvers = {
 
     authorMetadata: getAuthorMetadataFromBaseNode,
 
-    organizations: async (node: AreaType, args: any, { dataSources }: GQLContext) => {
+    organizations: async (node: AreaType, args: any, { dataSources, loaders }: GQLContext) => {
+      if (loaders != null) {
+        return await loaders.organizationsByArea.load(node)
+      }
       const { organizations } = dataSources
       const areaIdsToSearch = [node.metadata.area_id, ...node.ancestors.split(',').map(s => muid.from(s))]
       const associatedOrgsCursor = await organizations.findOrganizationsByFilter({

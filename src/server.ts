@@ -21,6 +21,7 @@ import localDevBypassAuthPermissions from './auth/local-dev/permissions.js'
 import MutableOrgDS from './model/MutableOrganizationDataSource.js'
 import UserDataSource from './model/UserDataSource.js'
 import BulkImportDataSource from './model/BulkImportDataSource.js'
+import { createRequestLoaders } from './graphql/loaders.js'
 
 /**
  * Create a GraphQL server
@@ -77,7 +78,11 @@ export async function createServer (): Promise<{ app: express.Application, serve
     cors<cors.CorsRequest>(),
     express.json(),
     expressMiddleware(server, {
-      context: async ({ req }) => ({ dataSources, ...await context({ req }) })
+      context: async ({ req }) => ({
+        dataSources,
+        loaders: createRequestLoaders(dataSources),
+        ...await context({ req })
+      })
     })
   )
 

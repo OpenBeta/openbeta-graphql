@@ -281,6 +281,17 @@ export default class MediaDataSource extends MongoDataSource<MediaObject> {
     return rs ?? []
   }
 
+  async findMediaByAreaIds (areaIds: MUUID[]): Promise<MediaObject[]> {
+    if (areaIds.length === 0) return []
+    if (areaIds.length === 1) return await this.findMediaByAreaId(areaIds[0], null)
+
+    const filters = areaIds.map(areaId => ({
+      'entityTags.ancestors': { $regex: areaId.toUUID().toString() }
+    }))
+    const rs = await this.mediaObjectModel.find({ $or: filters }).lean()
+    return rs ?? []
+  }
+
   /**
    * Test whether a user is the owner of a media object
    * @param userUuid user id to check
