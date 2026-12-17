@@ -85,6 +85,7 @@
     "seed-db": "./seed-db.sh",
     "add-countries": "yarn build && node build/db/utils/jobs/AddCountriesJob.js",
     "update-stats": "yarn build && node build/db/utils/jobs/UpdateStatsJob.js",
+    "backfill-media-metadata": "yarn build && node build/db/utils/jobs/BackfillMediaMetadataJob.js",
     "update-climb-search": "tsc ; node build/db/export/Typesense/Typesense.js --climbs",
     "update-area-search": "tsc ; node build/db/export/Typesense/Typesense.js --areas",
     "update-search": "tsc ; node build/db/export/Typesense/Typesense.js --areas --climbs",
