@@ -7,6 +7,8 @@ import express from 'express'
 import type { InMemoryDB } from './inMemoryDB.js'
 import inMemoryDB from './inMemoryDB.js'
 import { createServer } from '../server.js'
+import MutableMediaDataSource from '../model/MutableMediaDataSource.js'
+import { MediaMetadata, MediaMetadataProbe } from '../model/MediaMetadataProbe.js'
 
 const PORT = 4000
 
@@ -64,13 +66,29 @@ export interface SetUpServerReturnType {
   inMemoryDB: InMemoryDB
 }
 
+export const FAKE_MEDIA_METADATA: MediaMetadata = {
+  width: 800,
+  height: 600,
+  format: 'jpeg',
+  size: 12345
+}
+
+/*
+ * Media metadata probe that returns FAKE_MEDIA_METADATA without contacting the media server.
+ */
+export const fakeMediaMetadataProbe: MediaMetadataProbe = {
+  probe: async () => FAKE_MEDIA_METADATA
+}
+
 /*
  * Starts Apollo server and has Mongo inMemory replset connect to it.
+ * Uploaded media metadata is faked so tests stay offline.
 */
 export const setUpServer = async (): Promise<SetUpServerReturnType> => {
   await inMemoryDB.connect()
 
   const { app, server } = await createServer()
+  MutableMediaDataSource.getInstance().metadataProbe = fakeMediaMetadataProbe
   return { app, server, inMemoryDB }
 }
 

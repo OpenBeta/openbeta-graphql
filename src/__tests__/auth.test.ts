@@ -223,7 +223,7 @@ const protectedMutations: ProtectedMutationCase[] = [
         height: 100,
         format: 'jpeg',
         size: 1000,
-        mediaUrl: `/auth-matrix/${userUuid}.jpg`
+        mediaUrl: `/u/${userUuid}/auth-matrix.jpg`
       }]
     }),
     wrongRoles: ['user_admin'],

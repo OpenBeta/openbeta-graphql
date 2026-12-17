@@ -109,6 +109,13 @@ export type MediaObjectGQLInput = Pick<MediaObject, 'mediaUrl' | 'width' | 'heig
 }
 
 /**
+ * GQL user input for a media file that was uploaded by the client.
+ * File metadata sent by the client is ignored.
+ */
+export type UploadedMediaObjectGQLInput = Pick<MediaObjectGQLInput, 'mediaUrl' | 'userUuid' | 'entityTag'> &
+Partial<Pick<MediaObjectGQLInput, 'width' | 'height' | 'format' | 'size'>>
+
+/**
  * GQL user input for addEntityTag mutation
  */
 export interface AddEntityTagGQLInput {

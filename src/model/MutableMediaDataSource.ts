@@ -4,11 +4,15 @@ import mongoose from 'mongoose'
 import muuid from 'uuid-mongodb'
 
 import MediaDataSource from './MediaDataSource.js'
-import { EntityTag, EntityTagDeleteInput, MediaObject, MediaObjectGQLInput, AddTagEntityInput, NewMediaObjectDoc } from '../db/MediaObjectTypes.js'
+import { EntityTag, EntityTagDeleteInput, MediaObject, MediaObjectGQLInput, AddTagEntityInput, NewMediaObjectDoc, UploadedMediaObjectGQLInput } from '../db/MediaObjectTypes.js'
 import MutableAreaDataSource from './MutableAreaDataSource.js'
+import { badUserInput, MediaMetadataProbe, storageMediaMetadataProbe } from './MediaMetadataProbe.js'
+
+const MAX_UPLOADED_MEDIA_PER_REQUEST = 10
 
 export default class MutableMediaDataSource extends MediaDataSource {
   areaDS = MutableAreaDataSource.getInstance()
+  metadataProbe: MediaMetadataProbe = storageMediaMetadataProbe
 
   async getEntityDoc ({ entityUuid, entityType }: Omit<AddTagEntityInput, 'mediaId'>): Promise<EntityTag> {
     let newEntityTagDoc: EntityTag
@@ -172,6 +176,32 @@ export default class MutableMediaDataSource extends MediaDataSource {
     // Do not set `lean = true` as it will not return 'createdAt'
     const rs = await this.mediaObjectModel.insertMany(docs)
     return rs != null ? rs : []
+  }
+
+  /**
+   * Add one or more uploaded media objects, reading width, height, format and size from the uploaded files
+   * instead of trusting the values sent by the client.
+   */
+  async addUploadedMediaObjects (input: UploadedMediaObjectGQLInput[]): Promise<MediaObject[]> {
+    if (input.length > MAX_UPLOADED_MEDIA_PER_REQUEST) {
+      throw badUserInput(`At most ${MAX_UPLOADED_MEDIA_PER_REQUEST} media objects can be added at once`)
+    }
+    for (const { userUuid, mediaUrl } of input) {
+      if (!mediaUrl.startsWith(`/u/${userUuid}/`)) {
+        throw badUserInput(`mediaUrl must be in the uploader's folder: ${mediaUrl}`)
+      }
+    }
+
+    const verifiedInput: MediaObjectGQLInput[] = []
+    for (const entry of input) {
+      verifiedInput.push({
+        userUuid: entry.userUuid,
+        mediaUrl: entry.mediaUrl,
+        entityTag: entry.entityTag,
+        ...await this.metadataProbe.probe(entry.mediaUrl)
+      })
+    }
+    return await this.addMediaObjects(verifiedInput)
   }
 
   /**
