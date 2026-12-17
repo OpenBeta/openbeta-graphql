@@ -205,6 +205,36 @@ export default class MutableMediaDataSource extends MediaDataSource {
   }
 
   /**
+   * Re-read width, height, format and size from the uploaded files for media objects
+   * stored with missing metadata.
+   */
+  async backfillMissingMetadata (): Promise<{ updated: number, failed: string[] }> {
+    const missing = await this.mediaObjectModel.find({
+      $or: [
+        { size: null },
+        { size: { $lte: 0 } },
+        { width: null },
+        { width: { $lte: 0 } },
+        { height: null },
+        { height: { $lte: 0 } }
+      ]
+    }, { mediaUrl: 1 }).lean()
+
+    let updated = 0
+    const failed: string[] = []
+    for (const { _id, mediaUrl } of missing) {
+      try {
+        const metadata = await this.metadataProbe.probe(mediaUrl)
+        await this.mediaObjectModel.updateOne({ _id }, { $set: metadata })
+        updated++
+      } catch (e) {
+        failed.push(mediaUrl)
+      }
+    }
+    return { updated, failed }
+  }
+
+  /**
    * Delete one media object.
    */
   async deleteMediaObject (mediaId: mongoose.Types.ObjectId): Promise<boolean> {
