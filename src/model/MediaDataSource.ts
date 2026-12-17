@@ -249,7 +249,7 @@ export default class MediaDataSource extends MongoDataSource<MediaObject> {
   async findMediaByClimbId (climbId: MUUID, climbName: string): Promise<MediaObject[]> {
     const rs = await this.mediaObjectModel.find({
       'entityTags.targetId': climbId
-    }).lean()
+    }).sort({ createdAt: -1, _id: -1 }).lean()
     return rs
   }
 
@@ -275,6 +275,7 @@ export default class MediaDataSource extends MongoDataSource<MediaObject> {
       .find({
         'entityTags.ancestors': { $regex: areaId.toUUID().toString() }
       }, projection)
+      .sort({ createdAt: -1, _id: -1 })
       .lean({
         transform: shouldConvertUuidToString ? transformFn : null
       })
@@ -288,7 +289,7 @@ export default class MediaDataSource extends MongoDataSource<MediaObject> {
     const filters = areaIds.map(areaId => ({
       'entityTags.ancestors': { $regex: areaId.toUUID().toString() }
     }))
-    const rs = await this.mediaObjectModel.find({ $or: filters }).lean()
+    const rs = await this.mediaObjectModel.find({ $or: filters }).sort({ createdAt: -1, _id: -1 }).lean()
     return rs ?? []
   }
 

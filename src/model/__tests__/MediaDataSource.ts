@@ -395,6 +395,43 @@ describe('MediaDataSource', () => {
 
     verifyPageData(page3, climbIdForTagging.toString(), 'climbUuid', expectedMedia.slice(8, 11), mediaCount, 3, false)
   })
+
+  it('should return area and climb media most recent first', async () => {
+    const MEDIA_TEMPLATE: MediaObjectGQLInput = {
+      ...TEST_MEDIA,
+      userUuid: 'a0ca9ebb-aa3b-4bb0-8ddd-7c8b2ed228a8'
+    }
+
+    const areaMedia = await media.addMediaObjects([0, 1, 2].map(i => ({
+      ...MEDIA_TEMPLATE,
+      mediaUrl: `/sortedAreaPhoto${i}.jpg`,
+      entityTag: {
+        entityType: 1,
+        entityId: areaForTagging3.metadata.area_id.toUUID().toString()
+      }
+    })))
+    const climbMedia = await media.addMediaObjects([0, 1, 2].map(i => ({
+      ...MEDIA_TEMPLATE,
+      mediaUrl: `/sortedClimbPhoto${i}.jpg`,
+      entityTag: {
+        entityType: 0,
+        entityId: climbIdForTagging.toUUID().toString()
+      }
+    })))
+
+    const ids = (list: MediaObject[]): string[] => list.map(item => item._id.toString())
+    const expectedAreaIds = ids([...areaMedia].reverse())
+    const expectedClimbIds = ids([...climbMedia].reverse())
+
+    expect(ids(await media.findMediaByAreaId(areaForTagging3.metadata.area_id, null))).toEqual(expectedAreaIds)
+    expect(ids(await media.findMediaByClimbId(climbIdForTagging, ''))).toEqual(expectedClimbIds)
+
+    const multiAreaMedia = await media.findMediaByAreaIds([
+      areaForTagging1.metadata.area_id,
+      areaForTagging3.metadata.area_id
+    ])
+    expect(ids(multiAreaMedia)).toEqual([...expectedClimbIds, ...expectedAreaIds])
+  })
 })
 
 /**
