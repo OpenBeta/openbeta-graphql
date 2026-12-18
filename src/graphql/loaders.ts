@@ -79,6 +79,7 @@ class AreaOrganizationsLoader {
 export interface RequestLoaders {
   areasById: RequestBatcher<string, AreaType>
   climbsById: RequestBatcher<string, ClimbType>
+  imageByteSumByAncestors: RequestBatcher<string, number>
   mediaByAreaId: RequestBatcher<string, MediaObject[]>
   organizationsByArea: AreaOrganizationsLoader
 }
@@ -97,6 +98,10 @@ export const createRequestLoaders = (dataSources: DataSourcesType): RequestLoade
       }
       return climbsById
     }),
+
+    imageByteSumByAncestors: new RequestBatcher<string, number>(async (ancestorPaths) =>
+      await dataSources.areas.computeImageByteSums(ancestorPaths)
+    ),
 
     mediaByAreaId: new RequestBatcher<string, MediaObject[]>(async (areaIds) => {
       const media = await dataSources.media.findMediaByAreaIds(areaIds.map(id => muid.from(id)))
