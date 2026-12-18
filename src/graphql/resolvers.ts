@@ -219,10 +219,13 @@ const resolvers = {
     // New camel case field
     areaName: async (node: AreaType) => node.area_name,
 
-    children: async (parent: AreaType, _: any, { dataSources: { areas } }: GQLContext) => {
+    children: async (parent: AreaType, _: any, { dataSources: { areas }, loaders }: GQLContext) => {
       if (parent.children.length > 0) {
-        const rs = await areas.findManyByIds(parent.children)
-        return rs
+        const areasById = loaders != null
+          ? await loaders.areasById.loadMany(parent.children.map(id => id.toHexString()))
+          : await areas.findAreasByIds(parent.children)
+        return parent.children
+          .map(id => areasById.get(id.toHexString()))
           .filter((area): area is AreaType => area != null)
           .sort((a, b) => (a.metadata?.leftRightIndex ?? -1) - (b.metadata?.leftRightIndex ?? -1))
       }
