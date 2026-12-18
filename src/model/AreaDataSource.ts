@@ -134,27 +134,76 @@ export default class AreaDataSource extends MongoDataSource<AreaType> {
   }
 
   async computeImageByteSum (uuid: muuid.MUUID): Promise<number> {
-    const descendantUuids = await this.areaModel.find({
-      ancestors: { $regex: new RegExp(`(?:^|,)${uuid.toString()}(?:,|$)`) }
-    }, { 'metadata.area_id': 1, climbs: 1 })
+    const area = await this.areaModel.findOne({ 'metadata.area_id': uuid }, { ancestors: 1 }).lean()
+    if (area == null) {
+      return 0
+    }
+    const sums = await this.computeImageByteSums([area.ancestors])
+    return sums.get(area.ancestors) ?? 0
+  }
 
-    return await this.mediaObjectModal.aggregate([
-      {
-        $match: {
-          'entityTags.targetId': {
-            $in: [...descendantUuids.map(i => i.metadata.area_id),
-              ...descendantUuids.reduce((prev, curr) => [...prev, ...curr.climbs], [])
-            ]
+  /**
+   * Total size of the media tagged to each area's subtree, including its climbs.
+   * @param ancestorPaths comma-separated ancestor ids of each area, ending with the area's own id
+   * @returns size in bytes by ancestor path
+   */
+  async computeImageByteSums (ancestorPaths: string[]): Promise<Map<string, number>> {
+    const sums = new Map<string, number>(ancestorPaths.map(path => [path, 0]))
+    const rootPaths = ancestorPaths.filter(path =>
+      !ancestorPaths.some(other => path.startsWith(`${other},`))
+    )
+    if (rootPaths.length === 0) {
+      return sums
+    }
+
+    const descendants = await this.areaModel.find(
+      { $or: rootPaths.map(path => ({ ancestors: { $regex: new RegExp(`^${path}(?:,|$)`) } })) },
+      { ancestors: 1, 'metadata.area_id': 1, climbs: 1 }
+    ).lean()
+
+    const targetIds: muuid.MUUID[] = []
+    const ancestorPathsByTargetId = new Map<string, string[]>()
+    const addTarget = (id: muuid.MUUID, ancestors: string): void => {
+      const key = id.toUUID().toString()
+      const paths = ancestorPathsByTargetId.get(key)
+      if (paths == null) {
+        targetIds.push(id)
+        ancestorPathsByTargetId.set(key, [ancestors])
+      } else {
+        paths.push(ancestors)
+      }
+    }
+    for (const area of descendants) {
+      addTarget(area.metadata.area_id, area.ancestors)
+      for (const climbId of area.climbs as muuid.MUUID[]) {
+        addTarget(climbId, area.ancestors)
+      }
+    }
+
+    const media = await this.mediaObjectModal.find(
+      { 'entityTags.targetId': { $in: targetIds } },
+      { size: 1, 'entityTags.targetId': 1 }
+    ).lean()
+
+    for (const medium of media) {
+      const matchedPaths = new Set<string>()
+      for (const tag of medium.entityTags ?? []) {
+        const tagPaths = ancestorPathsByTargetId.get(tag.targetId.toUUID().toString()) ?? []
+        for (const tagPath of tagPaths) {
+          const ids = tagPath.split(',')
+          for (let depth = 1; depth <= ids.length; depth++) {
+            const path = ids.slice(0, depth).join(',')
+            if (sums.has(path)) {
+              matchedPaths.add(path)
+            }
           }
         }
-      },
-      {
-        $group: {
-          _id: null,
-          totalSize: { $sum: '$size' }
-        }
       }
-    ]).then(d => d[0]?.totalSize) ?? 0
+      for (const path of matchedPaths) {
+        sums.set(path, (sums.get(path) ?? 0) + (medium.size ?? 0))
+      }
+    }
+    return sums
   }
 
   /**

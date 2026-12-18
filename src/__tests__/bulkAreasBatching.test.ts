@@ -246,4 +246,44 @@ describe('bulkAreas field batching (issue #458)', () => {
     expect(mediaBatchSpy.mock.calls[0][0]).toHaveLength(24)
     expect(organizationsSpy).toHaveBeenCalledTimes(1)
   })
+
+  it('computes imageByteSum for all areas in one batch', async () => {
+    await media.addMediaObjects([{
+      userUuid,
+      width: 800,
+      height: 600,
+      format: 'jpeg',
+      size: 500,
+      mediaUrl: '/batching/climb-b1.jpg',
+      entityTag: { entityType: 0, entityId: climbIdsB[0] }
+    }])
+    const ancestors = [muuidToString(usa.metadata.area_id), muuidToString(state.metadata.area_id)]
+    const batchSpy = jest.spyOn(areas, 'computeImageByteSums')
+
+    const res = await queryAPI({
+      app,
+      query: `
+        query BulkAreasBatch($ancestors: [String!]!) {
+          bulkAreas(ancestors: $ancestors, limit: 100) {
+            area_name
+            imageByteSum
+          }
+        }
+      `,
+      operationName: 'BulkAreasBatch',
+      variables: { ancestors }
+    })
+
+    expect(res.statusCode).toBe(200)
+    expect(res.body.errors).toBeUndefined()
+    const sums = Object.fromEntries(res.body.data.bulkAreas.map((area: any) => [area.area_name, area.imageByteSum]))
+    expect(sums).toEqual({
+      'Batching State': 2500,
+      'Batching Crag A': 2000,
+      'Batching Crag B': 500,
+      'Batching Crag C': 0
+    })
+    expect(batchSpy).toHaveBeenCalledTimes(1)
+    expect(batchSpy.mock.calls[0][0]).toHaveLength(4)
+  })
 })

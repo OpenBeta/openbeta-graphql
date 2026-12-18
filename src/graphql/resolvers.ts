@@ -231,8 +231,14 @@ const resolvers = {
 
     aggregate: async (node: AreaType) => node.aggregate,
 
-    imageByteSum: async (node: AreaType, _, { dataSources: { areas } }: GQLContext) =>
-      await areas.computeImageByteSum(node.metadata.area_id),
+    imageByteSum: async (node: AreaType, _, { dataSources: { areas }, loaders }: GQLContext) => {
+      if (loaders != null) {
+        const sums = await loaders.imageByteSumByAncestors.loadMany([node.ancestors])
+        return sums.get(node.ancestors) ?? 0
+      }
+      const sums = await areas.computeImageByteSums([node.ancestors])
+      return sums.get(node.ancestors) ?? 0
+    },
 
     ancestors: async (parent) => parent.ancestors?.split(',') ?? [],
 
