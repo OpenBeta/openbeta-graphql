@@ -218,6 +218,7 @@ describe('bulkAreas field batching (issue #458)', () => {
     }
 
     const ancestors = [muuidToString(usa.metadata.area_id), muuidToString(state.metadata.area_id)]
+    const areasSpy = jest.spyOn(areas, 'findAreasByIds')
     const climbsSpy = jest.spyOn(areas, 'findManyClimbsByUuids')
     const mediaBatchSpy = jest.spyOn(media, 'findMediaByAreaIds')
     const organizationsSpy = jest.spyOn(organizations, 'findOrganizationsByFilter')
@@ -228,6 +229,7 @@ describe('bulkAreas field batching (issue #458)', () => {
         query BulkAreasBatch($ancestors: [String!]!) {
           bulkAreas(ancestors: $ancestors, limit: 100) {
             uuid
+            children { uuid }
             climbs { id }
             media { id }
             organizations { orgId }
@@ -241,6 +243,8 @@ describe('bulkAreas field batching (issue #458)', () => {
     expect(res.statusCode).toBe(200)
     expect(res.body.errors).toBeUndefined()
     expect(res.body.data.bulkAreas).toHaveLength(24)
+    expect(areasSpy).toHaveBeenCalledTimes(1)
+    expect(areasSpy.mock.calls[0][0]).toHaveLength(23)
     expect(climbsSpy).toHaveBeenCalledTimes(1)
     expect(mediaBatchSpy).toHaveBeenCalledTimes(1)
     expect(mediaBatchSpy.mock.calls[0][0]).toHaveLength(24)

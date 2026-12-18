@@ -1,6 +1,7 @@
 import { GraphQLError } from 'graphql'
 import { ApolloServerErrorCode } from '@apollo/server/errors'
 import { MongoDataSource } from 'apollo-datasource-mongodb'
+import mongoose from 'mongoose'
 import { Filter } from 'mongodb'
 import muuid from 'uuid-mongodb'
 import bboxPolygon from '@turf/bbox-polygon'
@@ -126,6 +127,11 @@ export default class AreaDataSource extends MongoDataSource<AreaType> {
       return rs[0]
     }
     throw new Error(`Area ${uuid.toString()} not found.`)
+  }
+
+  async findAreasByIds (ids: mongoose.Types.ObjectId[]): Promise<Map<string, AreaType>> {
+    const areas = await this.collection.find({ _id: { $in: ids } }).toArray()
+    return new Map(areas.map(area => [area._id.toHexString(), area]))
   }
 
   async findManyClimbsByUuids (uuidList: muuid.MUUID[]): Promise<any> {

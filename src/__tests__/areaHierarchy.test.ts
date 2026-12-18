@@ -89,6 +89,30 @@ describe('Area hierarchy, ancestry and rollups', () => {
     }
   })
 
+  it('resolves child areas from the database on every request', async () => {
+    const query = `
+      query AreaChildren($uuid: ID) {
+        area(uuid: $uuid) {
+          children { areaName }
+        }
+      }
+    `
+    const queryChildNames = async (): Promise<string[]> => {
+      const res = await queryAPI({
+        app,
+        query,
+        operationName: 'AreaChildren',
+        variables: { uuid: muuidToString(state.metadata.area_id) }
+      })
+      expect(res.body.errors).toBeUndefined()
+      return res.body.data.area.children.map((child: any) => child.areaName).sort()
+    }
+
+    expect(await queryChildNames()).toEqual(['Hierarchy Crag', 'Hierarchy Empty Crag'])
+    await areas.updateArea(user, crag.metadata.area_id, { areaName: 'Renamed Crag' })
+    expect(await queryChildNames()).toEqual(['Hierarchy Empty Crag', 'Renamed Crag'])
+  })
+
   it('rolls totalClimbs up from leaves to ancestors (issue #489 context)', async () => {
     const query = `
       query AreaTotalClimbs($uuid: ID) {

@@ -1,3 +1,4 @@
+import mongoose from 'mongoose'
 import muid from 'uuid-mongodb'
 import type { MUUID } from 'uuid-mongodb'
 
@@ -76,6 +77,7 @@ class AreaOrganizationsLoader {
 }
 
 export interface RequestLoaders {
+  areasById: RequestBatcher<string, AreaType>
   climbsById: RequestBatcher<string, ClimbType>
   mediaByAreaId: RequestBatcher<string, MediaObject[]>
   organizationsByArea: AreaOrganizationsLoader
@@ -83,6 +85,10 @@ export interface RequestLoaders {
 
 export const createRequestLoaders = (dataSources: DataSourcesType): RequestLoaders => {
   return {
+    areasById: new RequestBatcher<string, AreaType>(async (areaIds) =>
+      await dataSources.areas.findAreasByIds(areaIds.map(id => new mongoose.Types.ObjectId(id)))
+    ),
+
     climbsById: new RequestBatcher<string, ClimbType>(async (climbIds) => {
       const climbs = await dataSources.areas.findManyClimbsByUuids(climbIds.map(id => muid.from(id)))
       const climbsById = new Map<string, ClimbType>()
