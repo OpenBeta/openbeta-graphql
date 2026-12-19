@@ -163,11 +163,28 @@ describe('Area hierarchy, ancestry and rollups', () => {
     expect(cragArea.climbs.map((c: any) => c.name).sort()).toEqual(['Hierarchy Climb 1', 'Hierarchy Climb 2'])
   })
 
-  it.skip('enforces unique shortCode within a country — SKIPPED: issue #180 (no shortCode uniqueness enforcement yet)', async () => {
+  it('enforces unique shortCode within a country (issue #180)', async () => {
     const first = await areas.addArea(user, 'Short Code Child A', state.metadata.area_id)
     const second = await areas.addArea(user, 'Short Code Child B', state.metadata.area_id)
 
-    await areas.updateArea(user, first.metadata.area_id, { shortCode: 'DUP' })
-    await expect(areas.updateArea(user, second.metadata.area_id, { shortCode: 'DUP' })).rejects.toThrow()
+    const firstUpdated = await areas.updateArea(user, first.metadata.area_id, { shortCode: ' dup ' })
+    expect(firstUpdated?.shortCode).toBe('DUP')
+    await expect(areas.updateArea(user, second.metadata.area_id, { shortCode: 'DUP' }))
+      .rejects.toThrow(/short code already exists/i)
+  })
+
+  it('allows the same shortCode in a different country and allows clearing shortCode', async () => {
+    const canada = await areas.addCountry('can')
+    const usArea = await areas.addArea(user, 'US Short Code Area', state.metadata.area_id)
+    const caArea = await areas.addArea(user, 'CA Short Code Area', canada.metadata.area_id)
+
+    const updatedUs = await areas.updateArea(user, usArea.metadata.area_id, { shortCode: 'shared' })
+    const updatedCa = await areas.updateArea(user, caArea.metadata.area_id, { shortCode: 'SHARED' })
+    expect(updatedUs?.shortCode).toBe('SHARED')
+    expect(updatedCa?.shortCode).toBe('SHARED')
+
+    // Empty shortCode is cleared and may exist on multiple areas.
+    await areas.updateArea(user, usArea.metadata.area_id, { shortCode: '' })
+    await areas.updateArea(user, caArea.metadata.area_id, { shortCode: '' })
   })
 })
