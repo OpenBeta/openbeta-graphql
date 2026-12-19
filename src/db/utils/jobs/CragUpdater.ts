@@ -33,6 +33,8 @@ export const visitAllCrags = async (): Promise<void> => {
   for await (const crag of iterator) {
     const node: AreaMongoType = crag
     node.aggregate = aggregateCragStats(crag.toObject())
+    // Recompute from attached climbs so stale/zero leaf counters are repaired (#489)
+    node.totalClimbs = crag.climbs?.length ?? 0
     const bbox = bboxFrom(node.metadata.lnglat)
     node.metadata.bbox = bbox
     node.metadata.polygon = bbox == null ? undefined : bbox2Polygon(bbox).geometry
