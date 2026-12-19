@@ -42,6 +42,12 @@ const IMPORT_TICKS = `
   }
 `
 
+const IMPORT_TICKS_APPEND = `
+  mutation ImportTicksAppend($input: [Tick], $append: Boolean) {
+    importTicks(input: $input, append: $append) { _id name userId source }
+  }
+`
+
 const EDIT_TICK = `
   mutation EditTick($input: TickFilter) {
     editTick(input: $input) {
@@ -254,6 +260,25 @@ describe('tick mutation ownership authorization (issue #498)', () => {
       callerUuid: ownerUuid
     })
     expect(mixedRes.statusCode).toBe(401)
+    expect(await ticks.getTickById(ownerMpTick._id)).not.toBeNull()
+    expect(await ticks.tickModel.countDocuments({ userId: ownerUuid })).toBe(2)
+  })
+
+  it('rejects non-owner append imports without changing owner data', async () => {
+    const ownerTick = await ticks.addTick(baseTick)
+    const ownerMpTick = await ticks.addTick({ ...baseTick, name: 'Owner MP Tick', source: 'MP' })
+
+    const appendRes = await execute({
+      query: IMPORT_TICKS_APPEND,
+      operationName: 'ImportTicksAppend',
+      variables: {
+        input: [buildTickInput({ name: 'Injected Append MP Tick', source: 'MP' })],
+        append: true
+      },
+      callerUuid: otherUuid
+    })
+    expect(appendRes.statusCode).toBe(401)
+    expect(await ticks.getTickById(ownerTick._id)).not.toBeNull()
     expect(await ticks.getTickById(ownerMpTick._id)).not.toBeNull()
     expect(await ticks.tickModel.countDocuments({ userId: ownerUuid })).toBe(2)
   })

@@ -216,6 +216,80 @@ describe('tick GraphQL mutations', () => {
     expect(names).toEqual(['Existing OB Tick', 'Imported MP One', 'Imported MP Two'])
   })
 
+  const importTicks = async (input: TickInput[], append?: boolean): Promise<any> => {
+    return await queryAPI({
+      app,
+      query: `
+        mutation ImportTicks($input: [Tick], $append: Boolean) {
+          importTicks(input: $input, append: $append) { _id name source }
+        }
+      `,
+      operationName: 'ImportTicks',
+      variables: { input: input.map(t => ({ ...t, dateClimbed: t.dateClimbed.getTime() })), append },
+      userUuid
+    })
+  }
+
+  it('replaces MP ticks on the first chunk and appends subsequent chunks with append: true', async () => {
+    await ticks.addTick({ ...baseTick, name: 'Existing OB Tick', source: 'OB' })
+    await ticks.addTick({ ...baseTick, name: 'Old MP Tick', source: 'MP' })
+
+    const firstChunk = [
+      { ...baseTick, name: 'Chunk One MP A', source: 'MP' as const },
+      { ...baseTick, name: 'Chunk One MP B', source: 'MP' as const }
+    ]
+    const secondChunk = [
+      { ...baseTick, name: 'Chunk Two MP A', source: 'MP' as const },
+      { ...baseTick, name: 'Chunk Two MP B', source: 'MP' as const }
+    ]
+
+    const firstRes = await importTicks(firstChunk, false)
+    expect(firstRes.statusCode).toBe(200)
+    expect(firstRes.body.errors).toBeUndefined()
+    expect(firstRes.body.data.importTicks).toHaveLength(2)
+
+    const secondRes = await importTicks(secondChunk, true)
+    expect(secondRes.statusCode).toBe(200)
+    expect(secondRes.body.errors).toBeUndefined()
+    expect(secondRes.body.data.importTicks).toHaveLength(2)
+
+    const list = await queryAPI({
+      app,
+      query: TICKS_QUERY,
+      operationName: 'UserTicks',
+      variables: { userId: userUuid }
+    })
+    const names = list.body.data.userTicks.map((t: any) => t.name).sort()
+    expect(names).toEqual([
+      'Chunk One MP A',
+      'Chunk One MP B',
+      'Chunk Two MP A',
+      'Chunk Two MP B',
+      'Existing OB Tick'
+    ])
+  })
+
+  it('append: true imports without deleting existing MP ticks', async () => {
+    await ticks.addTick({ ...baseTick, name: 'Existing OB Tick', source: 'OB' })
+    await ticks.addTick({ ...baseTick, name: 'Existing MP Tick', source: 'MP' })
+
+    const res = await importTicks([
+      { ...baseTick, name: 'Appended MP Tick', source: 'MP' as const }
+    ], true)
+    expect(res.statusCode).toBe(200)
+    expect(res.body.errors).toBeUndefined()
+    expect(res.body.data.importTicks).toHaveLength(1)
+
+    const list = await queryAPI({
+      app,
+      query: TICKS_QUERY,
+      operationName: 'UserTicks',
+      variables: { userId: userUuid }
+    })
+    const names = list.body.data.userTicks.map((t: any) => t.name).sort()
+    expect(names).toEqual(['Appended MP Tick', 'Existing MP Tick', 'Existing OB Tick'])
+  })
+
   it('editTick normalizes dateClimbed to noon UTC and updates fields', async () => {
     const created = await addTick()
 

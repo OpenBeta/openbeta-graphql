@@ -31,12 +31,14 @@ const TickMutations = {
   },
   importTicks: async (
     _,
-    { input },
+    { input, append = false },
     { dataSources }) => {
     const { ticks }: { ticks: TickDataSource } = dataSources
     const tickImport: TickType[] = input
     const userId = tickImport[0].userId
-    await ticks.deleteImportedTicks(userId)
+    if (!append) {
+      await ticks.deleteImportedTicks(userId)
+    }
     return await ticks.importTicks(tickImport)
   },
   editTick: async (
