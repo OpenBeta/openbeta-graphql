@@ -31,10 +31,13 @@ type Mutation {
   """
   deleteAllTicks(userId: String): DeleteAllTickResult
   """
-  Imports a users ticks from mountain project, this feature also deletes all ticks previously imported from mountain project
-  before importing them, allowing users to constantly update their ticks without creating duplicates
+  Imports a users ticks from mountain project.
+
+  By default (`append: false`) this deletes all ticks previously imported from mountain project
+  before importing them, allowing users to constantly update their ticks without creating duplicates.
+  Set `append: true` to add ticks without deleting existing imported ticks (used for chunked imports).
   """
-  importTicks(input: [Tick]): [TickType]
+  importTicks(input: [Tick], append: Boolean = false): [TickType]
   editTick(input: TickFilter): TickType
 }
 
