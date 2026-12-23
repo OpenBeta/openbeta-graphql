@@ -1,8 +1,8 @@
 import _ from 'underscore'
 import { CountByGroupType, CountByDisciplineType, AggregateType, DisciplineStatsType, CountByGradeBandType, AreaType } from '../AreaTypes.js'
 import { gradeContextToGradeScales } from '../../GradeUtils.js'
-import { ClimbType, ClimbGradeContextType } from '../ClimbTypes.js'
-import { getScale, GradeBands, GradeBandTypes, GradeScalesTypes, isVScale } from '@openbeta/sandbag'
+import { ClimbType, ClimbGradeContextType, DisciplineType } from '../ClimbTypes.js'
+import { getScale, GradeBands, GradeBandTypes, isVScale } from '@openbeta/sandbag'
 import { logger } from '../../logger.js'
 
 export const mergeAggregates = (lhs: AggregateType, rhs: AggregateType): AggregateType => {
@@ -59,7 +59,10 @@ const getBand = (discipline: string | undefined, climb: ClimbType, cragGradeScal
   if (discipline == null) {
     return GradeBands.UNKNOWN
   }
-  const gradeScaleValue: GradeScalesTypes = cragGradeScales[discipline]
+  const gradeScaleValue = cragGradeScales[discipline as keyof DisciplineType]
+  if (gradeScaleValue == null) {
+    return GradeBands.UNKNOWN
+  }
   let gradeScale = getScale(gradeScaleValue)
   const grade = climb.grades?.[gradeScaleValue]
   if (grade == null) {
@@ -104,9 +107,9 @@ export const aggregateCragStats = (crag: AreaType): AggregateType => {
     const { grades, type = {}, name } = climb
     // Grade
     // Assumption: all types provided from a climb use the same grade scale
-    const cragGradeType = Object.keys(type).find(t => Boolean(type[t]) && cragGradeScales[t] !== undefined)
-    if (cragGradeType != null) {
-      const gradeScaleValue: GradeScalesTypes = cragGradeScales[cragGradeType]
+    const cragGradeType = Object.keys(type).find(t => Boolean(type[t as keyof DisciplineType]) && cragGradeScales[t as keyof DisciplineType] !== undefined)
+    const gradeScaleValue = cragGradeType != null ? cragGradeScales[cragGradeType as keyof DisciplineType] : undefined
+    if (gradeScaleValue != null) {
       const grade = grades?.[gradeScaleValue] ?? 'Unknown'
       if (grade === 'Unknown') {
         logger.warn(`Climb: ${name} does not have a corresponding grade with expected grade scale: ${gradeScaleValue}`)
@@ -142,7 +145,7 @@ export const aggregateCragStats = (crag: AreaType): AggregateType => {
   const _byGradeBand: Record<string, number> = _.countBy(climbs, (climb: ClimbType) => {
     const { type = {} } = climb
     // Assumption: all types provided from a climb use the same grade scale
-    const cragGradeType = Object.keys(type).find(t => type[t] === true && cragGradeScales[t] != null)
+    const cragGradeType = Object.keys(type).find(t => type[t as keyof DisciplineType] === true && cragGradeScales[t as keyof DisciplineType] != null)
     return getBand(cragGradeType, climb, cragGradeScales)
   })
   const z = { ...INIT_GRADEBAND, ..._byGradeBand }

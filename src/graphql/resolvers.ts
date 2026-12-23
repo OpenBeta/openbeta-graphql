@@ -335,6 +335,13 @@ const resolvers = {
   CountByDisciplineType: {
     // Frontend code still uses "boulder"
     boulder: (node: CountByDisciplineType) => node.bouldering
+  },
+
+  GradeType: {
+    // Mongo stores the sandbag scale key (snake_case), while the GQL field is camelCase.
+    brazilianCrux: (grades: any) => grades?.brazilian_crux ?? grades?.brazilianCrux ?? null,
+    // Some older records may still have the legacy uppercase UIAA key.
+    uiaa: (grades: any) => grades?.uiaa ?? grades?.UIAA ?? null
   }
 }
 

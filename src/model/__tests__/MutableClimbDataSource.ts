@@ -502,6 +502,42 @@ describe('Climb CRUD', () => {
     expect(climb4?.grades).toEqual(undefined)
   })
 
+  it('supports Norwegian, Saxon and partial grade contexts', async () => {
+    await areas.addCountry('nor')
+    const norArea = await areas.addArea(testUser, 'Norway routes area', null, 'nor')
+    if (norArea == null) fail('Expect new area to be created')
+
+    const norIds = await climbs.addOrUpdateClimbs(
+      testUser,
+      norArea.metadata.area_id,
+      [
+        { name: 'Norway sport route', disciplines: { sport: true }, grade: '7-' },
+        { name: 'Norway boulder problem', disciplines: { bouldering: true }, grade: '6a' }
+      ]
+    )
+    const norSport = await climbs.findOneClimbByMUUID(muid.from(norIds[0]))
+    expect(norSport?.grades).toEqual({ norwegian: '7-' })
+    const norBoulder = await climbs.findOneClimbByMUUID(muid.from(norIds[1]))
+    expect(norBoulder?.grades).toEqual({ font: '6a' })
+
+    await areas.addCountry('pol')
+    const polArea = await areas.addArea(testUser, 'Poland boulder area', null, 'pol')
+    if (polArea == null) fail('Expect new area to be created')
+
+    const polIds = await climbs.addOrUpdateClimbs(
+      testUser,
+      polArea.metadata.area_id,
+      [
+        { name: 'Poland boulder problem', disciplines: { bouldering: true }, grade: '6b' },
+        { name: 'Poland unsupported route', disciplines: { sport: true }, grade: '6b' }
+      ]
+    )
+    const polBoulder = await climbs.findOneClimbByMUUID(muid.from(polIds[0]))
+    expect(polBoulder?.grades).toEqual({ font: '6b' })
+    const polRoute = await climbs.findOneClimbByMUUID(muid.from(polIds[1]))
+    expect(polRoute?.grades).toBeUndefined()
+  })
+
   it('can update boulder problems', async () => {
     const newDestination = await areas.addArea(testUser, 'Bouldering area A100', null, 'fr')
 

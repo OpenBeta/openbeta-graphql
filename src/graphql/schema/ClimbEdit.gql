@@ -86,6 +86,11 @@ input GradeTypeInput {
   brazilianCrux: String
   font: String
   uiaa: String
+  saxon: String
+  norwegian: String
+  aid: String
+  ai: String
+  wi: String
 }
 
 input PitchInput {

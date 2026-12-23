@@ -66,8 +66,14 @@ const GradeTypeSchema = new Schema<GradeScalesTypes>({
   brazilian_crux: { type: Schema.Types.String, required: false },
   french: { type: Schema.Types.String, required: false },
   font: { type: Schema.Types.String, required: false },
+  uiaa: { type: Schema.Types.String, required: false },
+  // Keep the legacy uppercase field for older records.
   UIAA: { type: Schema.Types.String, required: false },
-  wi: { type: Schema.Types.String, required: false }
+  wi: { type: Schema.Types.String, required: false },
+  saxon: { type: Schema.Types.String, required: false },
+  norwegian: { type: Schema.Types.String, required: false },
+  aid: { type: Schema.Types.String, required: false },
+  ai: { type: Schema.Types.String, required: false }
 }, { _id: false })
 
 const PitchSchema = new mongoose.Schema({
