@@ -11,7 +11,14 @@ import { AreaType } from '../db/AreaTypes.js'
 
 const UPDATE_CLIMBS = `
   mutation UpdateClimbs($input: UpdateClimbsInput) {
-    updateClimbs(input: $input)
+    updateClimbs(input: $input) {
+      id
+      uuid
+      name
+      grades { yds vscale }
+      type { sport bouldering }
+      content { description }
+    }
   }
 `
 
@@ -90,7 +97,7 @@ describe('climb GraphQL mutations', () => {
     return res.body.data.climb
   }
 
-  it('creates climbs through updateClimbs and resolves them through the climb query', async () => {
+  it('creates climbs through updateClimbs and returns the climbs in input order', async () => {
     const res = await queryAPI({
       app,
       query: UPDATE_CLIMBS,
@@ -119,19 +126,85 @@ describe('climb GraphQL mutations', () => {
 
     expect(res.statusCode).toBe(200)
     expect(res.body.errors).toBeUndefined()
-    const ids: string[] = res.body.data.updateClimbs
-    expect(ids).toHaveLength(2)
+    const createdClimbs = res.body.data.updateClimbs
+    expect(createdClimbs).toHaveLength(2)
 
-    const sportClimb = await queryClimb(ids[0])
-    expect(sportClimb.name).toBe('Mutation Sport Route')
-    expect(sportClimb.grades.yds).toBe('5.10a')
-    expect(sportClimb.type.sport).toBe(true)
-    expect(sportClimb.content.description).toBe('GraphQL beta')
+    const [sportClimb, boulder] = createdClimbs
+    expect(sportClimb).toEqual(expect.objectContaining({
+      id: sportClimb.uuid,
+      name: 'Mutation Sport Route',
+      grades: expect.objectContaining({ yds: '5.10a' }),
+      type: expect.objectContaining({ sport: true }),
+      content: expect.objectContaining({ description: 'GraphQL beta' })
+    }))
+    expect(boulder).toEqual(expect.objectContaining({
+      id: boulder.uuid,
+      name: 'Mutation Boulder',
+      grades: expect.objectContaining({ vscale: 'V4' }),
+      type: expect.objectContaining({ bouldering: true })
+    }))
 
-    const boulder = await queryClimb(ids[1])
-    expect(boulder.name).toBe('Mutation Boulder')
-    expect(boulder.grades.vscale).toBe('V4')
-    expect(boulder.type.bouldering).toBe(true)
+    const queriedSportClimb = await queryClimb(sportClimb.id)
+    expect(queriedSportClimb.name).toBe('Mutation Sport Route')
+    expect(queriedSportClimb.grades.yds).toBe('5.10a')
+    expect(queriedSportClimb.type.sport).toBe(true)
+    expect(queriedSportClimb.content.description).toBe('GraphQL beta')
+
+    const queriedBoulder = await queryClimb(boulder.id)
+    expect(queriedBoulder.name).toBe('Mutation Boulder')
+    expect(queriedBoulder.grades.vscale).toBe('V4')
+    expect(queriedBoulder.type.bouldering).toBe(true)
+  })
+
+  it('updates existing climbs through updateClimbs and returns them in input order', async () => {
+    const [firstId, secondId] = await climbs.addOrUpdateClimbs(user, crag.metadata.area_id, [
+      { name: 'First Climb', disciplines: { sport: true }, grade: '5.8' },
+      { name: 'Second Climb', disciplines: { sport: true }, grade: '5.9' }
+    ])
+
+    const res = await queryAPI({
+      app,
+      query: UPDATE_CLIMBS,
+      operationName: 'UpdateClimbs',
+      variables: {
+        input: {
+          parentId: muuidToString(crag.metadata.area_id),
+          changes: [
+            {
+              id: secondId,
+              name: 'Second Renamed',
+              disciplines: { sport: true },
+              grade: '5.10b',
+              description: 'Updated second beta'
+            },
+            {
+              id: firstId,
+              description: 'First beta'
+            }
+          ]
+        }
+      },
+      userUuid,
+      roles: ['editor']
+    })
+
+    expect(res.statusCode).toBe(200)
+    expect(res.body.errors).toBeUndefined()
+    expect(res.body.data.updateClimbs).toEqual([
+      expect.objectContaining({
+        id: secondId,
+        uuid: secondId,
+        name: 'Second Renamed',
+        grades: expect.objectContaining({ yds: '5.10b' }),
+        content: expect.objectContaining({ description: 'Updated second beta' })
+      }),
+      expect.objectContaining({
+        id: firstId,
+        uuid: firstId,
+        name: 'First Climb',
+        content: expect.objectContaining({ description: 'First beta' })
+      })
+    ])
   })
 
   it('updates a single climb by id without needing the parent area id', async () => {

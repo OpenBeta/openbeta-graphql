@@ -3,13 +3,14 @@ import { ContextWithAuth } from '../../types.js'
 import { ClimbType } from '../../db/ClimbTypes.js'
 
 const ClimbMutations = {
-  updateClimbs: async (_, { input }, { dataSources, user }: ContextWithAuth): Promise<string[]> => {
+  updateClimbs: async (_, { input }, { dataSources, user }: ContextWithAuth): Promise<ClimbType[]> => {
     const { climbs: ds } = dataSources
     const { changes, parentId } = input
 
     if (user?.uuid == null) throw new Error('Missing user uuid')
 
-    return await ds.addOrUpdateClimbs(user.uuid, muid.from(parentId), changes)
+    const climbIds = await ds.addOrUpdateClimbs(user.uuid, muid.from(parentId), changes)
+    return await ds.findClimbsByMUUIDs(climbIds.map(id => muid.from(id)))
   },
 
   updateClimb: async (_, { input }, { dataSources, user }: ContextWithAuth): Promise<ClimbType | null> => {

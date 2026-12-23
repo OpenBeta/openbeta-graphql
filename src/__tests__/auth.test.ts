@@ -121,7 +121,7 @@ const protectedMutations: ProtectedMutationCase[] = [
     name: 'updateClimbs (requires editor)',
     query: `
       mutation UpdateClimbs($input: UpdateClimbsInput) {
-        updateClimbs(input: $input)
+        updateClimbs(input: $input) { id }
       }
     `,
     operationName: 'UpdateClimbs',

@@ -732,4 +732,31 @@ describe('Climb CRUD', () => {
       }
     }
   })
+
+  it('findClimbsByMUUIDs preserves input order and excludes deleted or missing climbs', async () => {
+    const parent = await areas.addArea(testUser, 'Find Climbs By IDs', null, 'fr')
+    if (parent == null) fail('Expect new area to be created')
+
+    const [firstId, secondId, deletedId] = await climbs.addOrUpdateClimbs(
+      testUser,
+      parent.metadata.area_id,
+      [
+        { name: 'Find First', disciplines: { sport: true } },
+        { name: 'Find Second', disciplines: { sport: true } },
+        { name: 'Find Deleted', disciplines: { sport: true } }
+      ]
+    )
+
+    await climbs.deleteClimbs(testUser, parent.metadata.area_id, [muid.from(deletedId)])
+
+    const found = await climbs.findClimbsByMUUIDs([
+      muid.from(secondId),
+      muid.v4(),
+      muid.from(deletedId),
+      muid.from(firstId)
+    ])
+    expect(found.map(climb => climb._id.toUUID().toString())).toEqual([secondId, firstId])
+
+    await expect(climbs.findClimbsByMUUIDs([])).resolves.toEqual([])
+  })
 })

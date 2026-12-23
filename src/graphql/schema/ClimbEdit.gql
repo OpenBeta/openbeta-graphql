@@ -1,8 +1,8 @@
 type Mutation {
   """
-  Create or update one or more climbs.
+  Create or update one or more climbs. Returns the created or updated climbs.
   """
-  updateClimbs(input: UpdateClimbsInput): [ID]
+  updateClimbs(input: UpdateClimbsInput): [Climb]
 
   """
   Update a single climb by its ID. Unlike updateClimbs, this doesn't require the parent area ID.
