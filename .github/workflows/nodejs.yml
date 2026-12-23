@@ -95,6 +95,7 @@ jobs:
             vnguyen/openbeta-graph-api
           tags: |
             type=ref,event=branch
+            type=ref,event=pr
             type=semver,pattern={{raw}}
             type=sha,format=long
 
@@ -105,7 +106,14 @@ jobs:
           file: ./Dockerfile
           builder: ${{ steps.buildx.outputs.name }}
           push: ${{ github.event_name != 'pull_request' }}
+          load: ${{ github.event_name == 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
+
+      - name: Verify maptiles exporter tools in image
+        if: github.event_name == 'pull_request'
+        run: |
+          image=$(echo "${{ steps.meta.outputs.tags }}" | head -n 1)
+          docker run --rm "$image" sh -c 'tippecanoe --version && rclone version'
 
   # setup basic machine to run all kinds of tests: lint, unit, integration, types
   test:
