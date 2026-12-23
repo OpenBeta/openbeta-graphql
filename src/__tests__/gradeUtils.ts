@@ -1,5 +1,6 @@
+import { getScale } from '@openbeta/sandbag'
 import { DisciplineType } from '../db/ClimbTypes.js'
-import { sanitizeDisciplines, createGradeObject, gradeContextToGradeScales } from '../GradeUtils.js'
+import { sanitizeDisciplines, createGradeObject, gradeContextToGradeScales, GradeContexts } from '../GradeUtils.js'
 
 describe('Test grade utilities', () => {
   it('sanitizes bad discipline object', () => {
@@ -206,5 +207,54 @@ describe('Test grade utilities', () => {
     // Invalid input
     actual = createGradeObject('5.9', sanitizeDisciplines({ bouldering: true }), context)
     expect(actual).toBeUndefined()
+  })
+
+  it('maps every grade context to valid sandbag scales', () => {
+    for (const gradeContext of Object.values(GradeContexts)) {
+      const scales = gradeContextToGradeScales[gradeContext]
+      expect(scales).toBeDefined()
+      for (const scaleId of Object.values(scales ?? {})) {
+        expect(scaleId).toBeDefined()
+        expect(getScale(scaleId)).toBeDefined()
+      }
+    }
+  })
+
+  it('creates grade objects in Norwegian, Saxon and Alaska contexts', () => {
+    const nwg = gradeContextToGradeScales[GradeContexts.NWG]
+    if (nwg == null) fail('Missing NWG context')
+    expect(createGradeObject('7-', sanitizeDisciplines({ sport: true }), nwg)).toEqual({ norwegian: '7-' })
+    expect(createGradeObject('6a', sanitizeDisciplines({ bouldering: true }), nwg)).toEqual({ font: '6a' })
+    expect(createGradeObject('5.9', sanitizeDisciplines({ sport: true }), nwg)).toBeUndefined()
+
+    const sx = gradeContextToGradeScales[GradeContexts.SX]
+    if (sx == null) fail('Missing SX context')
+    expect(createGradeObject('7a', sanitizeDisciplines({ sport: true }), sx)).toEqual({ saxon: '7a' })
+    expect(createGradeObject('6b', sanitizeDisciplines({ bouldering: true }), sx)).toEqual({ font: '6b' })
+
+    const alsk = gradeContextToGradeScales[GradeContexts.ALSK]
+    if (alsk == null) fail('Missing ALSK context')
+    expect(createGradeObject('5.11a', sanitizeDisciplines({ sport: true }), alsk)).toEqual({ yds: '5.11a' })
+    expect(createGradeObject('V3', sanitizeDisciplines({ bouldering: true }), alsk)).toEqual({ vscale: 'V3' })
+  })
+
+  it('supports bouldering and available scales in partial contexts', () => {
+    const uk = gradeContextToGradeScales[GradeContexts.UK]
+    if (uk == null) fail('Missing UK context')
+    expect(createGradeObject('6a', sanitizeDisciplines({ sport: true }), uk)).toEqual({ french: '6a' })
+    expect(createGradeObject('6a', sanitizeDisciplines({ bouldering: true }), uk)).toEqual({ font: '6a' })
+    expect(createGradeObject('VS 4c', sanitizeDisciplines({ trad: true }), uk)).toBeUndefined()
+
+    const hk = gradeContextToGradeScales[GradeContexts.HK]
+    if (hk == null) fail('Missing HK context')
+    expect(createGradeObject('6a', sanitizeDisciplines({ sport: true }), hk)).toEqual({ french: '6a' })
+    expect(createGradeObject('6a', sanitizeDisciplines({ bouldering: true }), hk)).toEqual({ font: '6a' })
+
+    for (const gradeContext of [GradeContexts.FIN, GradeContexts.POL, GradeContexts.SWE]) {
+      const context = gradeContextToGradeScales[gradeContext]
+      if (context == null) fail(`Missing ${gradeContext} context`)
+      expect(createGradeObject('6a', sanitizeDisciplines({ bouldering: true }), context)).toEqual({ font: '6a' })
+      expect(createGradeObject('6a', sanitizeDisciplines({ sport: true }), context)).toBeUndefined()
+    }
   })
 })

@@ -154,7 +154,7 @@ export interface IClimbContent {
   location?: string
 }
 
-export type ClimbGradeContextType = Record<keyof DisciplineType, GradeScalesTypes>
+export type ClimbGradeContextType = Partial<Record<keyof DisciplineType, GradeScalesTypes>>
 
 export interface PitchChangeInputType {
   id?: string

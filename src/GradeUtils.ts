@@ -113,6 +113,76 @@ export const gradeContextToGradeScales: Partial<Record<GradeContexts, ClimbGrade
     ice: GradeScales.WI,
     // whenever it snows in brazil, you see it in the news
     snow: GradeScales.WI
+  },
+  [GradeContexts.ALSK]: {
+    trad: GradeScales.YDS,
+    sport: GradeScales.YDS,
+    bouldering: GradeScales.VSCALE,
+    tr: GradeScales.YDS,
+    deepwatersolo: GradeScales.YDS,
+    alpine: GradeScales.YDS,
+    mixed: GradeScales.YDS,
+    aid: GradeScales.AID,
+    snow: GradeScales.YDS,
+    ice: GradeScales.WI
+  },
+  [GradeContexts.NWG]: {
+    trad: GradeScales.NORWEGIAN,
+    sport: GradeScales.NORWEGIAN,
+    bouldering: GradeScales.FONT,
+    tr: GradeScales.NORWEGIAN,
+    deepwatersolo: GradeScales.NORWEGIAN,
+    alpine: GradeScales.NORWEGIAN,
+    mixed: GradeScales.NORWEGIAN,
+    aid: GradeScales.AID,
+    snow: GradeScales.NORWEGIAN,
+    ice: GradeScales.WI
+  },
+  [GradeContexts.SX]: {
+    trad: GradeScales.SAXON,
+    sport: GradeScales.SAXON,
+    bouldering: GradeScales.FONT,
+    tr: GradeScales.SAXON,
+    deepwatersolo: GradeScales.SAXON,
+    alpine: GradeScales.SAXON,
+    mixed: GradeScales.SAXON,
+    aid: GradeScales.AID,
+    snow: GradeScales.SAXON,
+    ice: GradeScales.WI
+  },
+  [GradeContexts.FIN]: {
+    // Finnish route grades aren't available in sandbag yet.
+    bouldering: GradeScales.FONT,
+    aid: GradeScales.AID,
+    ice: GradeScales.WI
+  },
+  [GradeContexts.HK]: {
+    // Hong Kong sport climbs use French grades and boulder problems use Font.
+    sport: GradeScales.FRENCH,
+    bouldering: GradeScales.FONT,
+    tr: GradeScales.FRENCH,
+    deepwatersolo: GradeScales.FRENCH,
+    aid: GradeScales.AID,
+    ice: GradeScales.WI
+  },
+  [GradeContexts.POL]: {
+    // Kurtyka route grades aren't available in sandbag yet.
+    bouldering: GradeScales.FONT,
+    aid: GradeScales.AID,
+    ice: GradeScales.WI
+  },
+  [GradeContexts.SWE]: {
+    // Swedish route grades aren't available in sandbag yet.
+    bouldering: GradeScales.FONT,
+    aid: GradeScales.AID,
+    ice: GradeScales.WI
+  },
+  [GradeContexts.UK]: {
+    // British trad grades aren't available in sandbag yet. Sport and bouldering can still be added.
+    sport: GradeScales.FRENCH,
+    bouldering: GradeScales.FONT,
+    aid: GradeScales.AID,
+    ice: GradeScales.WI
   }
 }
 
@@ -123,13 +193,17 @@ export const gradeContextToGradeScales: Partial<Record<GradeContexts, ClimbGrade
  * @param context grade context
  * @returns grade object
  */
-export const createGradeObject = (gradeStr: string, disciplines: DisciplineType | undefined, context: ClimbGradeContextType): Partial<Record<GradeScalesTypes, string>> | undefined => {
-  if (disciplines == null) return undefined
+export const createGradeObject = (gradeStr: string, disciplines: DisciplineType | undefined, context: ClimbGradeContextType | undefined): Partial<Record<GradeScalesTypes, string>> | undefined => {
+  if (disciplines == null || context == null) return undefined
   return Object.keys(disciplines).reduce<Partial<Record<GradeScalesTypes, string>> | undefined>((acc, curr) => {
-    if (disciplines[curr] === true) {
-      const scaleTxt = context[curr]
+    const discipline = curr as keyof DisciplineType
+    if (disciplines[discipline] === true) {
+      const scaleTxt = context[discipline]
+      if (scaleTxt == null) return acc
       const scaleApi = getScale(scaleTxt)
-      if (scaleApi != null && !(scaleApi.getScore(gradeStr) < 0)) {
+      const score = scaleApi?.getScore(gradeStr)
+      const isValid = score != null && (Array.isArray(score) || !(score < 0))
+      if (scaleApi != null && isValid) {
         // only assign valid grade
         if (acc == null) {
           acc = {

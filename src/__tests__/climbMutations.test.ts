@@ -5,6 +5,7 @@ import muuid from 'uuid-mongodb'
 import { InMemoryDB } from '../utils/inMemoryDB.js'
 import { muuidToString } from '../utils/helpers.js'
 import { queryAPI, setUpServer } from '../utils/testUtils.js'
+import { getAreaModel } from '../db/index.js'
 import MutableAreaDataSource from '../model/MutableAreaDataSource.js'
 import MutableClimbDataSource from '../model/MutableClimbDataSource.js'
 import { AreaType } from '../db/AreaTypes.js'
@@ -47,6 +48,27 @@ const CLIMB_QUERY = `
   }
 `
 
+const CLIMB_GRADES_QUERY = `
+  query ClimbGrades($uuid: ID) {
+    climb(uuid: $uuid) {
+      grades {
+        yds
+        vscale
+        french
+        font
+        uiaa
+        ewbank
+        brazilianCrux
+        saxon
+        norwegian
+        aid
+        ai
+        wi
+      }
+    }
+  }
+`
+
 describe('climb GraphQL mutations', () => {
   let server: ApolloServer
   let app: express.Application
@@ -83,6 +105,18 @@ describe('climb GraphQL mutations', () => {
       app,
       query: CLIMB_QUERY,
       operationName: 'ClimbDetails',
+      variables: { uuid: climbUuid }
+    })
+    expect(res.statusCode).toBe(200)
+    expect(res.body.errors).toBeUndefined()
+    return res.body.data.climb
+  }
+
+  const queryClimbGrades = async (climbUuid: string): Promise<any> => {
+    const res = await queryAPI({
+      app,
+      query: CLIMB_GRADES_QUERY,
+      operationName: 'ClimbGrades',
       variables: { uuid: climbUuid }
     })
     expect(res.statusCode).toBe(200)
@@ -132,6 +166,35 @@ describe('climb GraphQL mutations', () => {
     expect(boulder.name).toBe('Mutation Boulder')
     expect(boulder.grades.vscale).toBe('V4')
     expect(boulder.type.bouldering).toBe(true)
+  })
+
+  it('returns Norwegian, Brazilian, Saxon and aid grades through GraphQL', async () => {
+    const nor = await areas.addCountry('nor')
+    const norCrag = await areas.addArea(user, 'Norway Crag', nor.metadata.area_id)
+    const [norSportId, norBoulderId] = await climbs.addOrUpdateClimbs(user, norCrag.metadata.area_id, [
+      { name: 'Norway Sport', disciplines: { sport: true }, grade: '7-' },
+      { name: 'Norway Boulder', disciplines: { bouldering: true }, grade: '6a' }
+    ])
+    expect((await queryClimbGrades(norSportId)).grades.norwegian).toBe('7-')
+    expect((await queryClimbGrades(norBoulderId)).grades.font).toBe('6a')
+
+    const bra = await areas.addCountry('bra')
+    const braCrag = await areas.addArea(user, 'Brazil Crag', bra.metadata.area_id)
+    const [braSportId] = await climbs.addOrUpdateClimbs(user, braCrag.metadata.area_id, [
+      { name: 'Brazil Sport', disciplines: { sport: true }, grade: 'V' }
+    ])
+    expect((await queryClimbGrades(braSportId)).grades.brazilianCrux).toBe('V')
+
+    await getAreaModel().updateOne(
+      { 'metadata.area_id': crag.metadata.area_id },
+      { $set: { gradeContext: 'SX' } }
+    )
+    const [sxSportId, sxAidId] = await climbs.addOrUpdateClimbs(user, crag.metadata.area_id, [
+      { name: 'Saxon Sport', disciplines: { sport: true }, grade: '7a' },
+      { name: 'Saxon Aid', disciplines: { aid: true }, grade: 'A1' }
+    ])
+    expect((await queryClimbGrades(sxSportId)).grades.saxon).toBe('7a')
+    expect((await queryClimbGrades(sxAidId)).grades.aid).toBe('A1')
   })
 
   it('updates a single climb by id without needing the parent area id', async () => {
