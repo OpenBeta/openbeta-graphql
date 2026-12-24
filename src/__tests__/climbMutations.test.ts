@@ -28,6 +28,24 @@ const UPDATE_CLIMB = `
   }
 `
 
+const UPDATE_PITCHES = `
+  mutation UpdatePitches($input: SingleClimbInput!) {
+    updateClimb(input: $input) {
+      content { description }
+      pitches {
+        id
+        parentId
+        pitchNumber
+        grades { yds french }
+        type { sport trad }
+        length
+        boltsCount
+        description
+      }
+    }
+  }
+`
+
 const DELETE_CLIMBS = `
   mutation DeleteClimbs($input: DeleteManyClimbsInput) {
     deleteClimbs(input: $input)
@@ -169,6 +187,120 @@ describe('climb GraphQL mutations', () => {
     const queried = await queryClimb(climbId)
     expect(queried.name).toBe('Renamed Climb')
     expect(queried.grades.yds).toBe('5.11a')
+  })
+
+  describe('pitches', () => {
+    let climbId: string
+
+    const updatePitches = async (input: object): Promise<any> => {
+      const res = await queryAPI({
+        app,
+        query: UPDATE_PITCHES,
+        operationName: 'UpdatePitches',
+        variables: { input: { id: climbId, ...input } },
+        userUuid,
+        roles: ['editor']
+      })
+
+      expect(res.statusCode).toBe(200)
+      expect(res.body.errors).toBeUndefined()
+      return res.body.data.updateClimb
+    }
+
+    beforeEach(async () => {
+      [climbId] = await climbs.addOrUpdateClimbs(user, crag.metadata.area_id, [
+        { name: 'Multi-pitch', disciplines: { sport: true }, grade: '5.9', description: 'Original beta' }
+      ])
+    })
+
+    it('saves every field of a pitch and generates its id', async () => {
+      const { content, pitches } = await updatePitches({
+        description: 'Updated beta',
+        pitches: [{
+          pitchNumber: 1,
+          grades: { yds: '5.9', french: '5c' },
+          disciplines: { sport: true, trad: false },
+          length: 30,
+          boltsCount: 4,
+          description: 'Climb the corner'
+        }]
+      })
+
+      expect(content.description).toBe('Updated beta')
+      expect(pitches).toEqual([{
+        id: expect.any(String),
+        parentId: climbId,
+        pitchNumber: 1,
+        grades: { yds: '5.9', french: '5c' },
+        type: { sport: true, trad: false },
+        length: 30,
+        boltsCount: 4,
+        description: 'Climb the corner'
+      }])
+    })
+
+    it('replaces the list of pitches and keeps the ids that are sent', async () => {
+      const { pitches: [first, second] } = await updatePitches({
+        pitches: [
+          { pitchNumber: 1, description: 'First' },
+          { pitchNumber: 2, description: 'Second' }
+        ]
+      })
+
+      const { pitches: reordered } = await updatePitches({
+        pitches: [
+          { id: second.id, pitchNumber: 1, description: 'Second' },
+          { id: first.id, pitchNumber: 2, description: 'First' }
+        ]
+      })
+      expect(reordered.map(({ id, pitchNumber }) => ({ id, pitchNumber }))).toEqual([
+        { id: second.id, pitchNumber: 1 },
+        { id: first.id, pitchNumber: 2 }
+      ])
+
+      const { pitches: remaining } = await updatePitches({
+        pitches: [{ id: second.id, pitchNumber: 1, description: 'Second' }]
+      })
+      expect(remaining.map(({ id }) => id)).toEqual([second.id])
+
+      const { pitches: cleared } = await updatePitches({ pitches: [] })
+      expect(cleared).toEqual([])
+    })
+
+    it('keeps the fields of an existing pitch that are left out and clears the ones that are null', async () => {
+      const { pitches: [pitch] } = await updatePitches({
+        pitches: [{
+          pitchNumber: 1,
+          grades: { yds: '5.9', french: '5c' },
+          disciplines: { sport: true, trad: false },
+          length: 30,
+          boltsCount: 4,
+          description: 'Climb the corner'
+        }]
+      })
+
+      const { pitches } = await updatePitches({
+        pitches: [{ id: pitch.id, pitchNumber: 1, length: null, description: null }]
+      })
+
+      expect(pitches).toEqual([{ ...pitch, length: null, description: '' }])
+    })
+
+    it('keeps the pitches when they are not part of the update', async () => {
+      const { pitches } = await updatePitches({ pitches: [{ pitchNumber: 1, description: 'First' }] })
+
+      const updated = await updatePitches({ description: 'Updated beta' })
+
+      expect(updated.pitches).toEqual(pitches)
+    })
+
+    it('sanitizes pitch descriptions', async () => {
+      const { pitches } = await updatePitches({
+        pitches: [{ pitchNumber: 1, description: '<script>alert(1)</script><b>Slab</b>' }]
+      })
+
+      expect(pitches[0].description).toBe('<b>Slab</b>')
+    })
   })
 
   it('returns a BAD_USER_INPUT error when updateClimb cannot find the climb', async () => {

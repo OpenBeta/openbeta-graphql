@@ -47,7 +47,7 @@ export default class MutableClimbDataSource extends ClimbDataSource {
       }
     }
 
-    const existingIds = await this.climbModel.find({ _id: { $in: newClimbIds } }).select('_id')
+    const existingClimbs = await this.climbModel.find({ _id: { $in: newClimbIds } }).select('_id pitches').session(session).lean()
 
     interface IdMapType {
       id: MUUID
@@ -56,7 +56,7 @@ export default class MutableClimbDataSource extends ClimbDataSource {
 
     // A list of ID objects to track whether the ID exists in the DB
     const idList = newClimbIds.reduce<IdMapType[]>((acc, curr) => {
-      if (existingIds.some(item => item._id.toUUID().toString() === curr.toUUID().toString())) {
+      if (existingClimbs.some(item => item._id.toUUID().toString() === curr.toUUID().toString())) {
         acc.push({ id: curr, existed: true })
       } else {
         acc.push({ id: curr, existed: false })
@@ -155,10 +155,11 @@ export default class MutableClimbDataSource extends ClimbDataSource {
         : null
 
       const pitches = userInput[i].pitches
+      const existingPitches = existingClimbs.find(item => item._id.toUUID().toString() === newClimbIds[i].toUUID().toString())?.pitches
 
       const newPitchesWithIDs = pitches != null
         ? pitches.map((pitch): IPitch => {
-          const { id, ...partialPitch } = pitch // separate 'id' input and rest of the pitch properties to avoid duplicate id and _id
+          const { id, description, ...partialPitch } = pitch // separate 'id' input and rest of the pitch properties to avoid duplicate id and _id
           if (partialPitch.pitchNumber === undefined) {
             throw new GraphQLError('Each pitch in a multi-pitch climb must have a pitchNumber representing its sequence in the climb. Please ensure that every pitch is numbered.', {
               extensions: {
@@ -166,10 +167,13 @@ export default class MutableClimbDataSource extends ClimbDataSource {
               }
             })
           }
+          const existingPitch = existingPitches?.find(item => item._id.toUUID().toString() === id)
           return {
+            ...existingPitch, // keep the fields that are not part of the update
             _id: muid.from(id ?? muid.v4()), // populate _id
             // feed rest of pitch data
             ...partialPitch,
+            ...description !== undefined && { description: sanitize(description ?? '') },
             parentId: muid.from(partialPitch.parentId ?? newClimbIds[i]),
             pitchNumber: partialPitch.pitchNumber
           }
