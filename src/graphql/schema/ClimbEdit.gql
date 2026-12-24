@@ -93,12 +93,24 @@ input GradeTypeInput {
   wi: String
 }
 
+"""
+A pitch of a multi-pitch climb. The list of pitches sent with a climb replaces the existing one, so pitches
+that are left out are removed. Fields that are left out of an existing pitch keep their value.
+"""
 input PitchInput {
-  id: ID!
-  parentId: ID!
+  "Pitch UUID. Required to update an existing pitch. Generated if omitted."
+  id: ID
+  "Climb UUID. Defaults to the climb being updated."
+  parentId: ID
+  "The number of the pitch in the sequence"
   pitchNumber: Int!
   grades: GradeTypeInput
   disciplines: DisciplineType
+  "Length in meters"
+  length: Int
+  "Number of fixed anchors"
+  boltsCount: Int
+  description: String
 }
 
 input DisciplineType {

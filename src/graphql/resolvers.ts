@@ -158,6 +158,7 @@ const resolvers = {
         return {
           id: pitch._id?.toUUID().toString(),
           parentId: node._id?.toUUID().toString(),
+          type: pitch.disciplines,
           ...otherPitchProps
         }
       })
