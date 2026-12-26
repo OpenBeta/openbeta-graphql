@@ -19,6 +19,7 @@ const ADD_MEDIA = `
       height
       format
       size
+      description
       entityTags { id targetId }
     }
   }
@@ -33,6 +34,7 @@ const MEDIA_QUERY = `
       height
       format
       size
+      description
       uploadTime
       entityTags {
         id
@@ -44,6 +46,15 @@ const MEDIA_QUERY = `
         lat
         topoData
       }
+    }
+  }
+`
+
+const UPDATE_MEDIA = `
+  mutation UpdateMediaObject($input: MediaUpdateInput!) {
+    updateMediaObject(input: $input) {
+      id
+      description
     }
   }
 `
@@ -129,6 +140,77 @@ describe('media GraphQL mutations', () => {
       entityTags: []
     }))
     expect(typeof mediaRes.body.data.media.uploadTime).toBe('number')
+  })
+
+  const updateMedia = async (input: Record<string, unknown>, roles: string[] = []): Promise<any> => await queryAPI({
+    app,
+    query: UPDATE_MEDIA,
+    operationName: 'UpdateMediaObject',
+    variables: { input },
+    userUuid,
+    roles
+  })
+
+  it('adds media with a sanitized description', async () => {
+    const created = await addMedia({ description: ' <b>Crux</b> move<script>bad()</script> ' })
+    expect(created.description).toBe('Crux move')
+  })
+
+  it.each([undefined, null, '  '])('adds media without a description when given %p', async (description) => {
+    const created = await addMedia({ description })
+    expect(created.description).toBeNull()
+  })
+
+  it('updates the description and returns it through the media query', async () => {
+    const created = await addMedia({ description: 'Before' })
+    const res = await updateMedia({ mediaId: created.id, description: ' <i>After</i> ' })
+
+    expect(res.statusCode).toBe(200)
+    expect(res.body.errors).toBeUndefined()
+    expect(res.body.data.updateMediaObject).toEqual({ id: created.id, description: 'After' })
+
+    const mediaRes = await queryAPI({
+      app,
+      query: MEDIA_QUERY,
+      operationName: 'MediaById',
+      variables: { input: { id: created.id } }
+    })
+    expect(mediaRes.body.data.media.description).toBe('After')
+  })
+
+  it.each([null, '', '  '])('clears the description when given %p', async (description) => {
+    const created = await addMedia({ description: 'Before' })
+    const res = await updateMedia({ mediaId: created.id, description })
+
+    expect(res.body.errors).toBeUndefined()
+    expect(res.body.data.updateMediaObject.description).toBeNull()
+  })
+
+  it('keeps the description when it is omitted', async () => {
+    const created = await addMedia({ description: 'Before' })
+    const res = await updateMedia({ mediaId: created.id })
+
+    expect(res.body.errors).toBeUndefined()
+    expect(res.body.data.updateMediaObject.description).toBe('Before')
+  })
+
+  it('does not change updatedAt when the description is updated', async () => {
+    const created = await addMedia()
+    const { mediaObjectModel } = MutableMediaDataSource.getInstance()
+    const before: any = await mediaObjectModel.findById(created.id).lean()
+    await updateMedia({ mediaId: created.id, description: 'After' })
+    const after: any = await mediaObjectModel.findById(created.id).lean()
+
+    expect(after.description).toBe('After')
+    expect(before.updatedAt).toBeInstanceOf(Date)
+    expect(after.updatedAt).toEqual(before.updatedAt)
+  })
+
+  it('rejects updating nonexistent media', async () => {
+    const res = await updateMedia({ mediaId: '64b7f0000000000000000000', description: 'After' }, ['user_admin'])
+
+    expect(res.statusCode).toBe(200)
+    expect(res.body.errors[0].extensions.code).toBe('BAD_USER_INPUT')
   })
 
   it('rejects duplicate mediaUrl values', async () => {

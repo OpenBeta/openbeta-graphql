@@ -13,6 +13,7 @@ export interface MediaObject {
   format: ImageFormatType
   createdAt: Date
   size: number
+  description?: string
   entityTags?: EntityTag[]
 }
 
@@ -105,6 +106,7 @@ export interface EntityTagDeleteInput {
  */
 export type MediaObjectGQLInput = Pick<MediaObject, 'mediaUrl' | 'width' | 'height' | 'format' | 'size'> & {
   userUuid: string
+  description?: string | null
   entityTag?: Omit<AddEntityTagGQLInput, 'mediaId'>
 }
 
@@ -112,7 +114,7 @@ export type MediaObjectGQLInput = Pick<MediaObject, 'mediaUrl' | 'width' | 'heig
  * GQL user input for a media file that was uploaded by the client.
  * File metadata sent by the client is ignored.
  */
-export type UploadedMediaObjectGQLInput = Pick<MediaObjectGQLInput, 'mediaUrl' | 'userUuid' | 'entityTag'> &
+export type UploadedMediaObjectGQLInput = Pick<MediaObjectGQLInput, 'mediaUrl' | 'userUuid' | 'description' | 'entityTag'> &
 Partial<Pick<MediaObjectGQLInput, 'width' | 'height' | 'format' | 'size'>>
 
 /**
@@ -160,4 +162,19 @@ interface MediaEdge {
 
 export interface DeleteMediaGQLInput {
   mediaId: string
+}
+
+/**
+ * GQL user input for updateMediaObject mutation
+ */
+export interface UpdateMediaGQLInput {
+  mediaId: string
+  description?: string | null
+}
+
+/**
+ * Formal input type for updateMediaObject function
+ */
+export type UpdateMediaInput = Omit<UpdateMediaGQLInput, 'mediaId'> & {
+  mediaId: mongoose.Types.ObjectId
 }

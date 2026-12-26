@@ -27,6 +27,7 @@ const permissions = shield({
     addEntityTag: or(isMediaOwner, isUserAdmin),
     removeEntityTag: or(isMediaOwner, isUserAdmin),
     addMediaObjects: or(isOwner),
+    updateMediaObject: or(isMediaOwner, isUserAdmin),
     deleteMediaObject: or(isMediaOwner, isUserAdmin)
   }
 },
