@@ -180,6 +180,8 @@ export interface ClimbChangeInputType {
   pitches?: PitchChangeInputType[] | undefined
   fa?: string
   length?: number
+  lat?: number
+  lng?: number
   experimentalAuthor?: {
     displayName: string
     url: string

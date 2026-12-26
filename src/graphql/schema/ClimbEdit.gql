@@ -49,6 +49,10 @@ input SingleClimbChangeInput {
   length: Int
   "Number of fixed anchors"
   boltsCount: Int
+  "Latitude of the climb (WGS 84). Must be sent together with lng. New climbs default to the coordinates of their area."
+  lat: Float
+  "Longitude of the climb (WGS 84). Must be sent together with lat."
+  lng: Float
   "List of Pitch objects representing individual pitches of a multi-pitch climb"
   pitches: [PitchInput]
   experimentalAuthor: ExperimentalAuthorType
@@ -73,6 +77,10 @@ input SingleClimbInput {
   length: Int
   "Number of fixed anchors"
   boltsCount: Int
+  "Latitude of the climb (WGS 84). Must be sent together with lng."
+  lat: Float
+  "Longitude of the climb (WGS 84). Must be sent together with lat."
+  lng: Float
   "List of Pitch objects representing individual pitches of a multi-pitch climb"
   pitches: [PitchInput]
   experimentalAuthor: ExperimentalAuthorType

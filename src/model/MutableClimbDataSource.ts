@@ -1,3 +1,4 @@
+import { geometry, Point } from '@turf/helpers'
 import { GraphQLError } from 'graphql'
 import { ApolloServerErrorCode } from '@apollo/server/errors'
 import { ClientSession } from 'mongoose'
@@ -10,6 +11,7 @@ import { ChangeRecordMetadataType } from '../db/ChangeLogType.js'
 import { getClimbModel } from '../db/ClimbSchema.js'
 import { ClimbChangeDocType, ClimbChangeInputType, ClimbEditOperationType, ClimbType, IPitch } from '../db/ClimbTypes.js'
 import { aggregateCragStats } from '../db/utils/Aggregate.js'
+import { isLatitude, isLongitude } from '../geo-utils.js'
 import { sanitize, sanitizeStrict } from '../utils/sanitize.js'
 import ChangeLogDataSource from './ChangeLogDataSource.js'
 import ClimbDataSource from './ClimbDataSource.js'
@@ -47,7 +49,7 @@ export default class MutableClimbDataSource extends ClimbDataSource {
       }
     }
 
-    const existingClimbs = await this.climbModel.find({ _id: { $in: newClimbIds } }).select('_id pitches').session(session).lean()
+    const existingClimbs = await this.climbModel.find({ _id: { $in: newClimbIds } }).select('_id pitches metadata.lnglat').session(session).lean()
 
     interface IdMapType {
       id: MUUID
@@ -127,6 +129,29 @@ export default class MutableClimbDataSource extends ClimbDataSource {
         return { left_right_index: newClimbLeftRightIndex++ }
       }
       return null
+    }
+
+    function resolveLnglat (i: number): Point | undefined {
+      const { lat, lng } = userInput[i]
+      if (lat == null && lng == null) {
+        const existing = existingClimbs.find(item => item._id.toUUID().toString() === newClimbIds[i].toUUID().toString())
+        return existing?.metadata.lnglat ?? parent.metadata.lnglat
+      }
+      if (lat == null || lng == null) {
+        throw new GraphQLError('Must provide both latitude and longitude', {
+          extensions: {
+            code: ApolloServerErrorCode.BAD_USER_INPUT
+          }
+        })
+      }
+      if (!isLatitude(lat) || !isLongitude(lng)) {
+        throw new GraphQLError('Invalid latitude or longitude', {
+          extensions: {
+            code: ApolloServerErrorCode.BAD_USER_INPUT
+          }
+        })
+      }
+      return geometry('Point', [lng, lat]) as Point
     }
 
     for (let i = 0; i < userInput.length; i++) {
@@ -211,7 +236,7 @@ export default class MutableClimbDataSource extends ClimbDataSource {
         ...Object.keys(content).length > 0 && { content },
         metadata: {
           areaRef: parent.metadata.area_id,
-          lnglat: parent.metadata.lnglat,
+          lnglat: resolveLnglat(i),
           ...resolveLeftRightIndex(i)
         },
         ...!idList[i].existed && { createdBy: experimentalUserId ?? userId },
