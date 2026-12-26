@@ -13,7 +13,7 @@ on:
 jobs:
   # deploy to staging by commiting to api-server-deployment repo
   deploy-staging:
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-26.04
     if: github.ref_name == 'develop'
     needs: docker
     steps:
@@ -41,7 +41,7 @@ jobs:
 
   # deploy to prod by commiting to api-server-deployment repo
   deploy-prod:
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-26.04
     if: startsWith(github.ref, 'refs/tags/v')
     needs: docker
     steps:
@@ -69,7 +69,7 @@ jobs:
 
   # build docker image and push to registry
   docker:
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-26.04
     needs: test
     steps:
       - name: 'Checkout Project'
@@ -117,7 +117,7 @@ jobs:
 
   # setup basic machine to run all kinds of tests: lint, unit, integration, types
   test:
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-26.04
     steps:
       - name: 'Checkout Project'
         uses: 'actions/checkout@v3'
