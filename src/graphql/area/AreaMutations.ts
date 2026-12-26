@@ -4,6 +4,7 @@ import { AreaType } from '../../db/AreaTypes.js'
 import { ContextWithAuth } from '../../types.js'
 import type MutableAreaDataSource from '../../model/MutableAreaDataSource.js'
 import { BulkImportInputType, BulkImportResultType } from '../../db/BulkImportTypes.js'
+import { isLatitude, isLongitude } from '../../geo-utils.js'
 
 const AreaMutations = {
 
@@ -95,6 +96,3 @@ const AreaMutations = {
 }
 
 export default AreaMutations
-
-const isLatitude = (num: number): boolean => isFinite(num) && Math.abs(num) <= 90
-const isLongitude = (num: number): boolean => isFinite(num) && Math.abs(num) <= 180

@@ -40,3 +40,6 @@ export const areaDensity = (bbox: BBoxType | undefined, totalClimbs: number): nu
   const minArea = areaInKm < 5 ? 5 : areaInKm
   return totalClimbs / minArea
 }
+
+export const isLatitude = (num: number): boolean => isFinite(num) && Math.abs(num) <= 90
+export const isLongitude = (num: number): boolean => isFinite(num) && Math.abs(num) <= 180

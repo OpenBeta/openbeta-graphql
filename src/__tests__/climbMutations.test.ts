@@ -47,6 +47,14 @@ const UPDATE_PITCHES = `
   }
 `
 
+const UPDATE_COORDINATES = `
+  mutation UpdateCoordinates($input: SingleClimbInput!) {
+    updateClimb(input: $input) {
+      metadata { lat lng }
+    }
+  }
+`
+
 const DELETE_CLIMBS = `
   mutation DeleteClimbs($input: DeleteManyClimbsInput) {
     deleteClimbs(input: $input)
@@ -363,6 +371,63 @@ describe('climb GraphQL mutations', () => {
       })
 
       expect(pitches[0].description).toBe('<b>Slab</b>')
+    })
+  })
+
+  describe('coordinates', () => {
+    let climbId: string
+
+    const updateCoordinates = async (input: object): Promise<any> => {
+      const res = await queryAPI({
+        app,
+        query: UPDATE_COORDINATES,
+        operationName: 'UpdateCoordinates',
+        variables: { input: { id: climbId, ...input } },
+        userUuid,
+        roles: ['editor']
+      })
+
+      expect(res.statusCode).toBe(200)
+      return res.body
+    }
+
+    beforeEach(async () => {
+      await areas.updateArea(user, crag.metadata.area_id, { lat: 44.3, lng: -121.1 })
+      const [id] = await climbs.addOrUpdateClimbs(user, crag.metadata.area_id, [
+        { name: 'Located Climb', disciplines: { sport: true }, grade: '5.9' }
+      ])
+      climbId = id
+    })
+
+    it('defaults to the coordinates of the area', async () => {
+      const { data } = await updateCoordinates({ name: 'Renamed Climb' })
+
+      expect(data.updateClimb.metadata).toEqual({ lat: 44.3, lng: -121.1 })
+    })
+
+    it('saves coordinates and keeps them when they are not part of a later update', async () => {
+      const { data } = await updateCoordinates({ lat: 44.36, lng: -121.14 })
+      expect(data.updateClimb.metadata).toEqual({ lat: 44.36, lng: -121.14 })
+
+      const { data: later } = await updateCoordinates({ description: 'Updated beta' })
+      expect(later.updateClimb.metadata).toEqual({ lat: 44.36, lng: -121.14 })
+    })
+
+    it('saves coordinates of zero', async () => {
+      const { data } = await updateCoordinates({ lat: 0, lng: 0 })
+
+      expect(data.updateClimb.metadata).toEqual({ lat: 0, lng: 0 })
+    })
+
+    it.each([
+      { lat: 44.36 },
+      { lng: -121.14 },
+      { lat: 90.1, lng: -121.14 },
+      { lat: 44.36, lng: -180.1 }
+    ])('rejects incomplete or out of range coordinates: %j', async (input) => {
+      const { errors } = await updateCoordinates(input)
+
+      expect(errors[0].extensions.code).toBe('BAD_USER_INPUT')
     })
   })
 
