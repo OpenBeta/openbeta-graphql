@@ -34,6 +34,7 @@ const schema = new Schema<MediaObject>({
   height: { type: Schema.Types.Number, required: true },
   size: { type: Schema.Types.Number, required: true },
   format: { type: Schema.Types.String, required: true },
+  description: { type: Schema.Types.String },
   entityTags: [EntitySchema]
 }, { _id: true, timestamps: true, toJSON: { versionKey: false }, toObject: { versionKey: false } })
 
