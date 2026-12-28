@@ -42,6 +42,7 @@ export interface IPitch {
   length?: number
   boltsCount?: number
   description?: string
+  safety?: SafetyType
 }
 
 export interface IClimbProps {
@@ -94,6 +95,9 @@ export enum SafetyType {
   PG = 'PG',
   /** Fair protection that may result in long, potentially dangerous falls */
   PG13 = 'PG13',
+  /** Long stretches without protection */
+  RUNOUT = 'runout',
+  TERRAIN = 'terrain',
   /** where there's limited protection and the possibility of serious injury */
   R = 'R',
   /** No protection and overall the route is extremely dangerous. */
@@ -165,6 +169,7 @@ export interface PitchChangeInputType {
   length?: number
   boltsCount?: number
   description?: string
+  safety?: SafetyType
 }
 
 export interface ClimbChangeInputType {

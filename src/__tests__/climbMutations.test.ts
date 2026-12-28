@@ -49,6 +49,7 @@ const UPDATE_PITCHES = `
         length
         boltsCount
         description
+        safety
       }
     }
   }
@@ -366,7 +367,8 @@ describe('climb GraphQL mutations', () => {
           disciplines: { sport: true, trad: false },
           length: 30,
           boltsCount: 4,
-          description: 'Climb the corner'
+          description: 'Climb the corner',
+          safety: 'PG13'
         }]
       })
 
@@ -379,7 +381,8 @@ describe('climb GraphQL mutations', () => {
         type: { sport: true, trad: false },
         length: 30,
         boltsCount: 4,
-        description: 'Climb the corner'
+        description: 'Climb the corner',
+        safety: 'PG13'
       }])
     })
 
@@ -419,15 +422,28 @@ describe('climb GraphQL mutations', () => {
           disciplines: { sport: true, trad: false },
           length: 30,
           boltsCount: 4,
-          description: 'Climb the corner'
+          description: 'Climb the corner',
+          safety: 'PG13'
         }]
       })
 
       const { pitches } = await updatePitches({
-        pitches: [{ id: pitch.id, pitchNumber: 1, length: null, description: null }]
+        pitches: [{ id: pitch.id, pitchNumber: 1, length: null, description: null, safety: null }]
       })
 
-      expect(pitches).toEqual([{ ...pitch, length: null, description: '' }])
+      expect(pitches).toEqual([{ ...pitch, length: null, description: '', safety: null }])
+    })
+
+    it('keeps the safety of an existing pitch when it is left out', async () => {
+      const { pitches: [pitch] } = await updatePitches({
+        pitches: [{ pitchNumber: 1, description: 'First', safety: 'PG13' }]
+      })
+
+      const { pitches } = await updatePitches({
+        pitches: [{ id: pitch.id, pitchNumber: 1, description: 'Updated' }]
+      })
+
+      expect(pitches).toEqual([{ ...pitch, description: 'Updated', safety: 'PG13' }])
     })
 
     it('keeps the pitches when they are not part of the update', async () => {

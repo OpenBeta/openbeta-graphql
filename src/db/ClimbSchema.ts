@@ -92,7 +92,8 @@ const PitchSchema = new mongoose.Schema({
   type: { type: mongoose.Schema.Types.Mixed },
   length: { type: Number },
   boltsCount: { type: Number },
-  description: { type: String }
+  description: { type: String },
+  safety: { type: String, enum: [...Object.values(SafetyType), null] }
 }, {
   _id: false,
   timestamps: true
