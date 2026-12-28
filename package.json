@@ -27,7 +27,6 @@
   "dependencies": {
     "@apollo/server": "^4.13.0",
     "@babel/runtime": "^7.29.20",
-    "@google-cloud/storage": "^6.9.5",
     "@graphql-tools/schema": "^8.3.1",
     "@openbeta/sandbag": "^0.0.51",
     "@turf/area": "^6.5.0",
@@ -54,8 +53,8 @@
     "graphql-type-json": "^0.3.2",
     "i18n-iso-countries": "^7.5.0",
     "immer": "^9.0.15",
-    "jsonwebtoken": "^8.5.1",
-    "jwks-rsa": "^2.1.4",
+    "jsonwebtoken": "^9.0.3",
+    "jwks-rsa": "^4.1.0",
     "mongoose": "^7.8.17",
     "mongoose-lean-virtuals": "^1.1.1",
     "node-fetch": "2",
@@ -63,7 +62,7 @@
     "pino": "^9.5.0",
     "pino-logflare": "^0.4.2",
     "sanitize-html": "^2.18.2",
-    "sharp": "^0.32.0",
+    "sharp": "^0.35.6",
     "typesense": "^1.8.2",
     "underscore": "^1.13.8",
     "uuid": "^8.3.2",
@@ -71,6 +70,7 @@
     "yup": "^1.1.1"
   },
   "resolutions": {
+    "@graphql-tools/utils": "^12.0.1",
     "htmlparser2": "^10.1.0"
   },
   "scripts": {
@@ -113,6 +113,6 @@
   },
   "type": "module",
   "engines": {
-    "node": ">=22.0.0 <23"
+    "node": ">=22.12.0 <23"
   }
 }
