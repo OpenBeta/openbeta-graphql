@@ -58,6 +58,18 @@ const protectedMutations: ProtectedMutationCase[] = [
     allowedRoles: ['user_admin']
   },
   {
+    name: 'deleteOrganization (requires user_admin)',
+    query: `
+      mutation DeleteOrganization($input: DeleteOrganizationInput) {
+        deleteOrganization(input: $input) { orgId }
+      }
+    `,
+    operationName: 'DeleteOrganization',
+    variables: (userUuid) => ({ input: { orgId: userUuid } }),
+    wrongRoles: ['editor'],
+    allowedRoles: ['user_admin']
+  },
+  {
     name: 'setDestinationFlag (requires editor)',
     query: `
       mutation SetDestinationFlag($input: DestinationFlagInput) {

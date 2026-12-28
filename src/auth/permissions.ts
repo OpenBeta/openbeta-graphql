@@ -9,6 +9,7 @@ const permissions = shield({
   Mutation: {
     addOrganization: isUserAdmin,
     updateOrganization: isUserAdmin,
+    deleteOrganization: isUserAdmin,
     setDestinationFlag: isEditor,
     removeArea: isEditor,
     addArea: isEditor,

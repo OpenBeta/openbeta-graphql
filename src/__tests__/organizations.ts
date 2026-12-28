@@ -174,6 +174,168 @@ describe('organizations API', () => {
       expect(response.body.data.organization).toBeNull()
       expect(response.body.errors[0].message).toBe('Not Authorised!')
     })
+
+    const deleteQuery = `
+      mutation deleteOrganization($input: DeleteOrganizationInput!) {
+        organization: deleteOrganization(input: $input) {
+          orgId
+          displayName
+          associatedAreaIds
+        }
+      }
+    `
+
+    const areaOrganizationsQuery = `
+      query AreaOrganizations($uuid: ID) {
+        area(uuid: $uuid) {
+          organizations { orgId displayName }
+        }
+      }
+    `
+
+    const orgQuery = `
+      query organization($input: MUUID) {
+        organization(muuid: $input) {
+          orgId
+          displayName
+        }
+      }
+    `
+
+    it('soft-deletes an organization, hides it from queries, and records history', async () => {
+      const createResponse = await queryAPI({
+        query: createQuery,
+        operationName: 'addOrganization',
+        variables: {
+          input: {
+            displayName: 'Friends of Openbeta',
+            orgType: 'LOCAL_CLIMBING_ORGANIZATION',
+            associatedAreaIds: [muuidToString(usa.metadata.area_id)]
+          }
+        },
+        userUuid,
+        roles: ['user_admin'],
+        app
+      })
+      expect(createResponse.statusCode).toBe(200)
+      expect(createResponse.body.errors).toBeUndefined()
+      const orgId = createResponse.body.data.organization.orgId
+
+      const areaBefore = await queryAPI({
+        query: areaOrganizationsQuery,
+        operationName: 'AreaOrganizations',
+        variables: { uuid: muuidToString(usa.metadata.area_id) },
+        userUuid,
+        app
+      })
+      expect(areaBefore.body.data.area.organizations.map((o: any) => o.orgId)).toEqual([orgId])
+
+      const deleteResponse = await queryAPI({
+        query: deleteQuery,
+        operationName: 'deleteOrganization',
+        variables: { input: { orgId } },
+        userUuid,
+        roles: ['user_admin'],
+        app
+      })
+      expect(deleteResponse.statusCode).toBe(200)
+      expect(deleteResponse.body.errors).toBeUndefined()
+      expect(deleteResponse.body.data.organization).toEqual({
+        orgId,
+        displayName: 'Friends of Openbeta',
+        associatedAreaIds: [muuidToString(usa.metadata.area_id)]
+      })
+
+      // Hidden from direct and list queries immediately.
+      const orgRes = await queryAPI({
+        query: orgQuery,
+        operationName: 'organization',
+        variables: { input: orgId },
+        userUuid,
+        app
+      })
+      expect(orgRes.body.errors[0].message).toMatch(/not found/)
+
+      const listRes = await queryAPI({
+        query: `
+          query {
+            organizations(filter: { displayName: { match: "Friends of Openbeta", exactMatch: true } }) {
+              orgId
+            }
+          }
+        `,
+        userUuid,
+        app
+      })
+      expect(listRes.body.errors).toBeUndefined()
+      expect(listRes.body.data.organizations).toEqual([])
+
+      // Hidden from area associations.
+      const areaAfter = await queryAPI({
+        query: areaOrganizationsQuery,
+        operationName: 'AreaOrganizations',
+        variables: { uuid: muuidToString(usa.metadata.area_id) },
+        userUuid,
+        app
+      })
+      expect(areaAfter.body.data.area.organizations).toEqual([])
+
+      // Recorded in change history with delete semantics.
+      await new Promise(resolve => setTimeout(resolve, 1000)) // eslint-disable-line
+      const orgHistory = await ChangeLogDataSource.getInstance().getOrganizationChangeSets(muuid.from(orgId))
+      expect(orgHistory.map(h => h.operation)).toEqual([
+        OperationType.deleteOrganization,
+        OperationType.addOrganization
+      ])
+      const deleteRecord = orgHistory[0].changes
+      expect(deleteRecord[0].dbOp).toEqual('delete')
+      expect(deleteRecord[0].fullDocument._change?.historyId).toEqual(orgHistory[0]._id)
+
+      // Deleting again reports not found.
+      const secondDelete = await queryAPI({
+        query: deleteQuery,
+        operationName: 'deleteOrganization',
+        variables: { input: { orgId } },
+        userUuid,
+        roles: ['user_admin'],
+        app
+      })
+      expect(secondDelete.body.errors[0].message).toMatch(/Organization delete error\. Reason: Organization not found\./)
+    })
+
+    it('throws an error if a non-user_admin tries to delete an organization', async () => {
+      const createResponse = await queryAPI({
+        query: createQuery,
+        operationName: 'addOrganization',
+        variables: { input: { displayName: 'Protected Org', orgType: 'LOCAL_CLIMBING_ORGANIZATION' } },
+        userUuid,
+        roles: ['user_admin'],
+        app
+      })
+      const orgId = createResponse.body.data.organization.orgId
+
+      const deleteResponse = await queryAPI({
+        query: deleteQuery,
+        operationName: 'deleteOrganization',
+        variables: { input: { orgId } },
+        userUuid,
+        roles: ['editor'],
+        app
+      })
+      expect(deleteResponse.statusCode).toBe(401)
+      expect(deleteResponse.body.errors[0].message).toBe('Not Authorised!')
+
+      // Organization remains queryable.
+      const orgRes = await queryAPI({
+        query: orgQuery,
+        operationName: 'organization',
+        variables: { input: orgId },
+        userUuid,
+        app
+      })
+      expect(orgRes.body.errors).toBeUndefined()
+      expect(orgRes.body.data.organization.orgId).toBe(orgId)
+    })
   })
 
   describe('queries', () => {
