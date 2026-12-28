@@ -162,7 +162,9 @@ enum TickStyle {
 
 """
 This is our tick type input, containing the name,
-notes climbId, etc of the ticked climb, all fields are required
+notes climbId, etc of the ticked climb.
+
+`dateClimbed` may be null when the climber does not know when the ascent happened.
 
 NOTE: source must either be MP or OB which stand for Mountain Project, or Open Beta respectively
 """
@@ -173,7 +175,7 @@ input Tick {
   userId: String!
   style: TickStyle
   attemptType: TickAttemptType
-  dateClimbed: Date!
+  dateClimbed: Date
   grade: String
   source: TickSource!
 }

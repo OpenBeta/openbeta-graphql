@@ -34,6 +34,7 @@ const TICKS_QUERY = `
       _id
       name
       source
+      dateClimbed
     }
   }
 `
@@ -97,12 +98,17 @@ describe('tick GraphQL mutations', () => {
   })
 
   const addTick = async (overrides: Partial<TickInput> = {}): Promise<any> => {
+    const baseDate = baseTick.dateClimbed
+    const dateClimbed = overrides.dateClimbed === undefined
+      ? baseDate instanceof Date ? baseDate.getTime() : null
+      : overrides.dateClimbed instanceof Date ? overrides.dateClimbed.getTime() : null
+
     const res = await queryAPI({
       app,
       query: ADD_TICK,
       operationName: 'AddTick',
       variables: {
-        input: { ...baseTick, ...overrides, dateClimbed: (overrides.dateClimbed ?? baseTick.dateClimbed).getTime() }
+        input: { ...baseTick, ...overrides, dateClimbed }
       },
       userUuid,
       roles: []
@@ -151,6 +157,21 @@ describe('tick GraphQL mutations', () => {
       variables: { userId: userUuid }
     })
     expect(list.body.data.userTicks).toEqual([])
+  })
+
+  it('creates a tick without a date', async () => {
+    const created = await addTick({ name: 'Undated Tick', dateClimbed: null })
+    expect(created.dateClimbed).toBeNull()
+
+    const list = await queryAPI({
+      app,
+      query: TICKS_QUERY,
+      operationName: 'UserTicks',
+      variables: { userId: userUuid }
+    })
+    expect(list.body.data.userTicks).toHaveLength(1)
+    expect(list.body.data.userTicks[0].name).toBe('Undated Tick')
+    expect(list.body.data.userTicks[0].dateClimbed).toBeNull()
   })
 
   it('deletes all ticks for a user with deleteAllTicks', async () => {
@@ -225,7 +246,7 @@ describe('tick GraphQL mutations', () => {
         }
       `,
       operationName: 'ImportTicks',
-      variables: { input: input.map(t => ({ ...t, dateClimbed: t.dateClimbed.getTime() })), append },
+      variables: { input: input.map(t => ({ ...t, dateClimbed: t.dateClimbed == null ? null : t.dateClimbed.getTime() })), append },
       userUuid
     })
   }
@@ -332,6 +353,47 @@ describe('tick GraphQL mutations', () => {
     expect(edited.dateClimbed).toBe(new Date('2023-05-10T12:00:00Z').getTime())
   })
 
+  it('clears dateClimbed when editing a tick with a null date', async () => {
+    const created = await addTick()
+    expect(created.dateClimbed).toBe(new Date('2022-05-10T08:00:00Z').getTime())
+
+    const res = await queryAPI({
+      app,
+      query: `
+        mutation EditTick($input: TickFilter) {
+          editTick(input: $input) {
+            _id
+            name
+            dateClimbed
+          }
+        }
+      `,
+      operationName: 'EditTick',
+      variables: {
+        input: {
+          _id: created._id,
+          updatedTick: {
+            ...baseTick,
+            dateClimbed: null
+          }
+        }
+      },
+      userUuid
+    })
+
+    expect(res.statusCode).toBe(200)
+    expect(res.body.errors).toBeUndefined()
+    expect(res.body.data.editTick.dateClimbed).toBeNull()
+
+    const list = await queryAPI({
+      app,
+      query: TICKS_QUERY,
+      operationName: 'UserTicks',
+      variables: { userId: userUuid }
+    })
+    expect(list.body.data.userTicks[0].dateClimbed).toBeNull()
+  })
+
   it('rejects a tick whose style is invalid for the climb type', async () => {
     const res = await queryAPI({
       app,
@@ -343,7 +405,7 @@ describe('tick GraphQL mutations', () => {
           climbId: boulderClimbId,
           style: 'Lead',
           attemptType: 'Onsight',
-          dateClimbed: baseTick.dateClimbed.getTime()
+          dateClimbed: baseTick.dateClimbed instanceof Date ? baseTick.dateClimbed.getTime() : null
         }
       },
       userUuid
