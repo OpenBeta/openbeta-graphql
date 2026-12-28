@@ -119,6 +119,8 @@ input PitchInput {
   "Number of fixed anchors"
   boltsCount: Int
   description: String
+  "Quality and spacing of the protection on the pitch"
+  safety: SafetyEnum
 }
 
 input DisciplineType {

@@ -246,4 +246,5 @@ type Pitch {
   length: Int
   boltsCount: Int
   description: String
+  safety: SafetyEnum
 }
