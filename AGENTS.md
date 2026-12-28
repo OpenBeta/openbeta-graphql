@@ -10,6 +10,17 @@ This repository is the OpenBeta GraphQL API (Apollo Server, Mongoose/MongoDB, Ty
 - Run tests with `yarn test` (`NODE_OPTIONS="--experimental-vm-modules" jest --runInBand`).
 - Use `.js` extensions on relative imports (ESM requirement).
 
+## Rules for documentation
+
+- [`documentation/api.md`](./documentation/api.md) is the **canonical consumer-facing API guide** for this repository. Update it whenever a change affects:
+  - GraphQL fields, types, queries, mutations, resolvers, or schema descriptions
+  - identifiers or hierarchy fields (`id` vs `uuid`, `metadata.area_id`, `ancestors`, `pathTokens`, `bulkAreas`)
+  - authentication/permissions, pagination, limits, or error behavior
+  - data export/download workflows or dataset locations
+- Keep the relevant `src/graphql/schema/*.gql` descriptions in sync with `documentation/api.md`. Schema descriptions are exposed through GraphQL introspection and playgrounds.
+- Link to `documentation/api.md` from `README.md` and other docs rather than duplicating API details.
+- Keep API reference documentation in this repository; the separate `OpenBeta/docs.openbeta.io` repository is not the source of truth for current API behavior.
+
 ## Rules for test work
 
 - Keep test-only PRs scoped and grouped by site/domain; do not open one PR per file and do not mix production behaviour changes.

@@ -13,6 +13,10 @@ You can use basic markdown inside field / query documentation and we strongly en
 
 You may feel free to copy/paste type documentation if there is no difference between exposed data and internal data, but some data is passed and understood differently within the API, or has no literal data but is resolved as a computed value.
 
+## Human-facing API guide
+
+The canonical consumer-facing API guide lives in [documentation/api.md](../../../documentation/api.md). When you add or change consumer-facing schema descriptions or behavior, update both the `.gql` documentation here and the API guide so introspection and the written guide stay consistent.
+
 ## Exploring Schema
 
 Building this project locally and then doing `yarn serve` will allow you to browse the schema on your local machine, along with markdown rendering and searchable structure. Look at the [Root README](../../../README.md) for more information on building.

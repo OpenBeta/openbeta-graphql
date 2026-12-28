@@ -4,11 +4,13 @@ type Query {
 
 "A climbing route or a boulder problem"
 type Climb {
+  """
+  Climb UUID. Currently the same value as uuid and retained for backward compatibility;
+  prefer uuid for new integrations.
+  """
   id: ID!
   """
-  The UUID of the climb is the field used for identification.
-  The id field is used in internal database relations, most GQL
-  queries will use the uuid field.
+  Stable UUID identifier for this climb. Use this value with the climb(uuid:) query.
   """
   uuid: ID!
   "The name that this climb is commonly identified by"
@@ -46,14 +48,15 @@ type Climb {
   content: Content!
 
   """
-  Area names traversing up the hierarchy from this climbs immediate
-  parent to the root area.
+  Area names for the parent area hierarchy path from the root area to this climb's
+  immediate parent area, inclusive (root first). Same order as ancestors.
   """
   pathTokens: [String!]
 
   """
-  Area UUIDs traversing up the heirarchy from this climbs immediate
-  parent to the root area.
+  Area UUIDs for the parent area hierarchy path from the root area to this climb's
+  immediate parent area, inclusive (root first). Values match Area.uuid/metadata.area_id,
+  not Area.id.
   """
   ancestors: [String!]
 
@@ -96,7 +99,9 @@ type ClimbMetadata {
   leftRightIndex: Int
   "If this climb originated from Mountain Project, this is the ID"
   mp_id: String
+  "Climb UUID (same value as climb.uuid)."
   climb_id: ID!
+  "Camel-case alias of climb_id (same value as climb.uuid)."
   climbId: ID!
 }
 
