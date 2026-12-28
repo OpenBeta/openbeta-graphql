@@ -4,9 +4,10 @@ import mongoose from 'mongoose'
 import muuid from 'uuid-mongodb'
 
 import MediaDataSource from './MediaDataSource.js'
-import { EntityTag, EntityTagDeleteInput, MediaObject, MediaObjectGQLInput, AddTagEntityInput, NewMediaObjectDoc, UploadedMediaObjectGQLInput } from '../db/MediaObjectTypes.js'
+import { EntityTag, EntityTagDeleteInput, MediaObject, MediaObjectGQLInput, AddTagEntityInput, NewMediaObjectDoc, UpdateMediaInput, UploadedMediaObjectGQLInput } from '../db/MediaObjectTypes.js'
 import MutableAreaDataSource from './MutableAreaDataSource.js'
 import { badUserInput, MediaMetadataProbe, storageMediaMetadataProbe } from './MediaMetadataProbe.js'
+import { sanitizeStrict } from '../utils/sanitize.js'
 
 const MAX_UPLOADED_MEDIA_PER_REQUEST = 10
 
@@ -153,7 +154,8 @@ export default class MutableMediaDataSource extends MediaDataSource {
    */
   async addMediaObjects (input: MediaObjectGQLInput[]): Promise<MediaObject[]> {
     const docs: NewMediaObjectDoc[] = await Promise.all(input.map(async entry => {
-      const { userUuid: userUuidStr, mediaUrl, width, height, format, size, entityTag } = entry
+      const { userUuid: userUuidStr, mediaUrl, width, height, format, size, description, entityTag } = entry
+      const sanitizedDescription = sanitizeStrict(description ?? '')
       let newTag: EntityTag | undefined
       if (entityTag != null) {
         newTag = await this.getEntityDoc({
@@ -169,6 +171,7 @@ export default class MutableMediaDataSource extends MediaDataSource {
         format,
         size,
         userUuid: muuid.from(userUuidStr),
+        ...sanitizedDescription !== '' && { description: sanitizedDescription },
         ...newTag != null && { entityTags: [newTag] }
       })
     }))
@@ -197,6 +200,7 @@ export default class MutableMediaDataSource extends MediaDataSource {
       verifiedInput.push({
         userUuid: entry.userUuid,
         mediaUrl: entry.mediaUrl,
+        description: entry.description,
         entityTag: entry.entityTag,
         ...await this.metadataProbe.probe(entry.mediaUrl)
       })
@@ -232,6 +236,28 @@ export default class MutableMediaDataSource extends MediaDataSource {
       }
     }
     return { updated, failed }
+  }
+
+  /**
+   * Update the description of a media object. An undefined description is left unchanged,
+   * null or blank clears it.
+   */
+  async updateMediaObject ({ mediaId, description }: UpdateMediaInput): Promise<MediaObject> {
+    if (description === undefined) {
+      return await this.getOneMediaObjectById(mediaId)
+    }
+
+    const sanitizedDescription = sanitizeStrict(description ?? '')
+    return await this.mediaObjectModel
+      .findOneAndUpdate(
+        { _id: mediaId },
+        sanitizedDescription === ''
+          ? { $unset: { description: 1 } }
+          : { $set: { description: sanitizedDescription } },
+        // The media feed is sorted by updatedAt, an edited description should not move old media to the top
+        { new: true, timestamps: false })
+      .orFail(badUserInput(`Media Id not found ${mediaId.toString()}`))
+      .lean()
   }
 
   /**

@@ -188,6 +188,22 @@ type GradeType {
   """
   uiaa: String
   """
+  Saxon grading system, used in parts of Central Europe.
+  """
+  saxon: String
+  """
+  Norwegian grading system.
+  """
+  norwegian: String
+  """
+  Aid climbing grade, e.g. "A1" or "C2+".
+  """
+  aid: String
+  """
+  Alpine ice grade, e.g. "AI2".
+  """
+  ai: String
+  """
   Water Ice Grading System
   https://en.wikipedia.org/wiki/Ice_climbing#WI-grades
   """

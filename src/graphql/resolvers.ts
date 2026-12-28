@@ -158,6 +158,7 @@ const resolvers = {
         return {
           id: pitch._id?.toUUID().toString(),
           parentId: node._id?.toUUID().toString(),
+          type: pitch.disciplines,
           ...otherPitchProps
         }
       })
@@ -335,6 +336,13 @@ const resolvers = {
   CountByDisciplineType: {
     // Frontend code still uses "boulder"
     boulder: (node: CountByDisciplineType) => node.bouldering
+  },
+
+  GradeType: {
+    // Mongo stores the sandbag scale key (snake_case), while the GQL field is camelCase.
+    brazilianCrux: (grades: any) => grades?.brazilian_crux ?? grades?.brazilianCrux ?? null,
+    // Some older records may still have the legacy uppercase UIAA key.
+    uiaa: (grades: any) => grades?.uiaa ?? grades?.UIAA ?? null
   }
 }
 

@@ -113,6 +113,29 @@ describe('media ownership authorization (issue #496)', () => {
     expect(deleteRes.body.errors[0].message).toBe('Not Authorised!')
   })
 
+  it.each([
+    { caller: 'the owner', isOwner: true, roles: [], status: 200 },
+    { caller: 'a user admin', isOwner: false, roles: ['user_admin'], status: 200 },
+    { caller: 'another user', isOwner: false, roles: [], status: 401 },
+    { caller: 'another editor', isOwner: false, roles: ['editor'], status: 401 }
+  ])('returns $status when $caller updates the description', async ({ isOwner, roles, status }) => {
+    const res = await queryAPI({
+      app,
+      query: `
+        mutation UpdateMediaObject($input: MediaUpdateInput!) {
+          updateMediaObject(input: $input) { description }
+        }
+      `,
+      operationName: 'UpdateMediaObject',
+      variables: { input: { mediaId, description: 'New description' } },
+      userUuid: isOwner ? ownerUuid : otherUserUuid,
+      roles
+    })
+    expect(res.statusCode).toBe(status)
+    const stored = await media.mediaObjectModel.findById(mediaId).lean()
+    expect(stored?.description).toBe(status === 200 ? 'New description' : undefined)
+  })
+
   it('allows the owner to tag, untag and delete their media', async () => {
     const tagRes = await addEntityTag(ownerUuid)
     expect(tagRes.statusCode).toBe(200)

@@ -180,6 +180,16 @@
         "code",
         "ideas"
       ]
+    },
+    {
+      "login": "steveb85",
+      "name": "Steve B",
+      "avatar_url": "https://avatars.githubusercontent.com/u/50031994?v=4",
+      "profile": "http://www.stephenbartlettmusic.com",
+      "contributions": [
+        "code",
+        "ideas"
+      ]
     }
   ],
   "contributorsPerLine": 7,

@@ -7,6 +7,11 @@ type Mutation {
   addMediaObjects(input: [NewMediaObjectInput]): [MediaWithTags]
 
   """
+  Update the description of a media object.
+  """
+  updateMediaObject(input: MediaUpdateInput!): MediaWithTags!
+
+  """
   Delete one media object.
   """
   deleteMediaObject(input: MediaDeleteInput!): Boolean!
@@ -199,6 +204,8 @@ type MediaWithTags implements IMediaMetadata {
   format: String!
   uploadTime: Date!
   size: Int!
+  "Description written by the uploader"
+  description: String
   entityTags: [EntityTag]
 }
 
@@ -209,6 +216,8 @@ input NewMediaObjectInput {
   format: String @deprecated(reason: "Ignored. The server reads it from the uploaded file.")
   size: Int @deprecated(reason: "Ignored. The server reads it from the uploaded file.")
   mediaUrl: String!
+  "Optional plain text description. HTML tags are removed."
+  description: String
   entityTag: EmbeddedEntityInput
 }
 
@@ -240,6 +249,13 @@ input MediaEntityTagInput {
 input EntityTagDeleteInput {
   mediaId: ID!
   tagId: ID!
+}
+
+"Input parameters for updating a media"
+input MediaUpdateInput {
+  mediaId: ID!
+  "Plain text description. HTML tags are removed. Omit to keep the current value, send null or an empty string to clear it."
+  description: String
 }
 
 "Input parameters for deleting a media"

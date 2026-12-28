@@ -5,6 +5,7 @@ import muuid from 'uuid-mongodb'
 import { InMemoryDB } from '../utils/inMemoryDB.js'
 import { muuidToString } from '../utils/helpers.js'
 import { queryAPI, setUpServer } from '../utils/testUtils.js'
+import { getAreaModel } from '../db/index.js'
 import MutableAreaDataSource from '../model/MutableAreaDataSource.js'
 import MutableClimbDataSource from '../model/MutableClimbDataSource.js'
 import { AreaType } from '../db/AreaTypes.js'
@@ -35,6 +36,32 @@ const UPDATE_CLIMB = `
   }
 `
 
+const UPDATE_PITCHES = `
+  mutation UpdatePitches($input: SingleClimbInput!) {
+    updateClimb(input: $input) {
+      content { description }
+      pitches {
+        id
+        parentId
+        pitchNumber
+        grades { yds french }
+        type { sport trad }
+        length
+        boltsCount
+        description
+      }
+    }
+  }
+`
+
+const UPDATE_COORDINATES = `
+  mutation UpdateCoordinates($input: SingleClimbInput!) {
+    updateClimb(input: $input) {
+      metadata { lat lng }
+    }
+  }
+`
+
 const DELETE_CLIMBS = `
   mutation DeleteClimbs($input: DeleteManyClimbsInput) {
     deleteClimbs(input: $input)
@@ -50,6 +77,27 @@ const CLIMB_QUERY = `
       grades { yds vscale }
       type { sport bouldering }
       content { description }
+    }
+  }
+`
+
+const CLIMB_GRADES_QUERY = `
+  query ClimbGrades($uuid: ID) {
+    climb(uuid: $uuid) {
+      grades {
+        yds
+        vscale
+        french
+        font
+        uiaa
+        ewbank
+        brazilianCrux
+        saxon
+        norwegian
+        aid
+        ai
+        wi
+      }
     }
   }
 `
@@ -90,6 +138,18 @@ describe('climb GraphQL mutations', () => {
       app,
       query: CLIMB_QUERY,
       operationName: 'ClimbDetails',
+      variables: { uuid: climbUuid }
+    })
+    expect(res.statusCode).toBe(200)
+    expect(res.body.errors).toBeUndefined()
+    return res.body.data.climb
+  }
+
+  const queryClimbGrades = async (climbUuid: string): Promise<any> => {
+    const res = await queryAPI({
+      app,
+      query: CLIMB_GRADES_QUERY,
+      operationName: 'ClimbGrades',
       variables: { uuid: climbUuid }
     })
     expect(res.statusCode).toBe(200)
@@ -207,6 +267,35 @@ describe('climb GraphQL mutations', () => {
     ])
   })
 
+  it('returns Norwegian, Brazilian, Saxon and aid grades through GraphQL', async () => {
+    const nor = await areas.addCountry('nor')
+    const norCrag = await areas.addArea(user, 'Norway Crag', nor.metadata.area_id)
+    const [norSportId, norBoulderId] = await climbs.addOrUpdateClimbs(user, norCrag.metadata.area_id, [
+      { name: 'Norway Sport', disciplines: { sport: true }, grade: '7-' },
+      { name: 'Norway Boulder', disciplines: { bouldering: true }, grade: '6a' }
+    ])
+    expect((await queryClimbGrades(norSportId)).grades.norwegian).toBe('7-')
+    expect((await queryClimbGrades(norBoulderId)).grades.font).toBe('6a')
+
+    const bra = await areas.addCountry('bra')
+    const braCrag = await areas.addArea(user, 'Brazil Crag', bra.metadata.area_id)
+    const [braSportId] = await climbs.addOrUpdateClimbs(user, braCrag.metadata.area_id, [
+      { name: 'Brazil Sport', disciplines: { sport: true }, grade: 'V' }
+    ])
+    expect((await queryClimbGrades(braSportId)).grades.brazilianCrux).toBe('V')
+
+    await getAreaModel().updateOne(
+      { 'metadata.area_id': crag.metadata.area_id },
+      { $set: { gradeContext: 'SX' } }
+    )
+    const [sxSportId, sxAidId] = await climbs.addOrUpdateClimbs(user, crag.metadata.area_id, [
+      { name: 'Saxon Sport', disciplines: { sport: true }, grade: '7a' },
+      { name: 'Saxon Aid', disciplines: { aid: true }, grade: 'A1' }
+    ])
+    expect((await queryClimbGrades(sxSportId)).grades.saxon).toBe('7a')
+    expect((await queryClimbGrades(sxAidId)).grades.aid).toBe('A1')
+  })
+
   it('updates a single climb by id without needing the parent area id', async () => {
     const [climbId] = await climbs.addOrUpdateClimbs(user, crag.metadata.area_id, [
       { name: 'Original Climb', disciplines: { sport: true }, grade: '5.9' }
@@ -242,6 +331,177 @@ describe('climb GraphQL mutations', () => {
     const queried = await queryClimb(climbId)
     expect(queried.name).toBe('Renamed Climb')
     expect(queried.grades.yds).toBe('5.11a')
+  })
+
+  describe('pitches', () => {
+    let climbId: string
+
+    const updatePitches = async (input: object): Promise<any> => {
+      const res = await queryAPI({
+        app,
+        query: UPDATE_PITCHES,
+        operationName: 'UpdatePitches',
+        variables: { input: { id: climbId, ...input } },
+        userUuid,
+        roles: ['editor']
+      })
+
+      expect(res.statusCode).toBe(200)
+      expect(res.body.errors).toBeUndefined()
+      return res.body.data.updateClimb
+    }
+
+    beforeEach(async () => {
+      [climbId] = await climbs.addOrUpdateClimbs(user, crag.metadata.area_id, [
+        { name: 'Multi-pitch', disciplines: { sport: true }, grade: '5.9', description: 'Original beta' }
+      ])
+    })
+
+    it('saves every field of a pitch and generates its id', async () => {
+      const { content, pitches } = await updatePitches({
+        description: 'Updated beta',
+        pitches: [{
+          pitchNumber: 1,
+          grades: { yds: '5.9', french: '5c' },
+          disciplines: { sport: true, trad: false },
+          length: 30,
+          boltsCount: 4,
+          description: 'Climb the corner'
+        }]
+      })
+
+      expect(content.description).toBe('Updated beta')
+      expect(pitches).toEqual([{
+        id: expect.any(String),
+        parentId: climbId,
+        pitchNumber: 1,
+        grades: { yds: '5.9', french: '5c' },
+        type: { sport: true, trad: false },
+        length: 30,
+        boltsCount: 4,
+        description: 'Climb the corner'
+      }])
+    })
+
+    it('replaces the list of pitches and keeps the ids that are sent', async () => {
+      const { pitches: [first, second] } = await updatePitches({
+        pitches: [
+          { pitchNumber: 1, description: 'First' },
+          { pitchNumber: 2, description: 'Second' }
+        ]
+      })
+
+      const { pitches: reordered } = await updatePitches({
+        pitches: [
+          { id: second.id, pitchNumber: 1, description: 'Second' },
+          { id: first.id, pitchNumber: 2, description: 'First' }
+        ]
+      })
+      expect(reordered.map(({ id, pitchNumber }) => ({ id, pitchNumber }))).toEqual([
+        { id: second.id, pitchNumber: 1 },
+        { id: first.id, pitchNumber: 2 }
+      ])
+
+      const { pitches: remaining } = await updatePitches({
+        pitches: [{ id: second.id, pitchNumber: 1, description: 'Second' }]
+      })
+      expect(remaining.map(({ id }) => id)).toEqual([second.id])
+
+      const { pitches: cleared } = await updatePitches({ pitches: [] })
+      expect(cleared).toEqual([])
+    })
+
+    it('keeps the fields of an existing pitch that are left out and clears the ones that are null', async () => {
+      const { pitches: [pitch] } = await updatePitches({
+        pitches: [{
+          pitchNumber: 1,
+          grades: { yds: '5.9', french: '5c' },
+          disciplines: { sport: true, trad: false },
+          length: 30,
+          boltsCount: 4,
+          description: 'Climb the corner'
+        }]
+      })
+
+      const { pitches } = await updatePitches({
+        pitches: [{ id: pitch.id, pitchNumber: 1, length: null, description: null }]
+      })
+
+      expect(pitches).toEqual([{ ...pitch, length: null, description: '' }])
+    })
+
+    it('keeps the pitches when they are not part of the update', async () => {
+      const { pitches } = await updatePitches({ pitches: [{ pitchNumber: 1, description: 'First' }] })
+
+      const updated = await updatePitches({ description: 'Updated beta' })
+
+      expect(updated.pitches).toEqual(pitches)
+    })
+
+    it('sanitizes pitch descriptions', async () => {
+      const { pitches } = await updatePitches({
+        pitches: [{ pitchNumber: 1, description: '<script>alert(1)</script><b>Slab</b>' }]
+      })
+
+      expect(pitches[0].description).toBe('<b>Slab</b>')
+    })
+  })
+
+  describe('coordinates', () => {
+    let climbId: string
+
+    const updateCoordinates = async (input: object): Promise<any> => {
+      const res = await queryAPI({
+        app,
+        query: UPDATE_COORDINATES,
+        operationName: 'UpdateCoordinates',
+        variables: { input: { id: climbId, ...input } },
+        userUuid,
+        roles: ['editor']
+      })
+
+      expect(res.statusCode).toBe(200)
+      return res.body
+    }
+
+    beforeEach(async () => {
+      await areas.updateArea(user, crag.metadata.area_id, { lat: 44.3, lng: -121.1 })
+      const [id] = await climbs.addOrUpdateClimbs(user, crag.metadata.area_id, [
+        { name: 'Located Climb', disciplines: { sport: true }, grade: '5.9' }
+      ])
+      climbId = id
+    })
+
+    it('defaults to the coordinates of the area', async () => {
+      const { data } = await updateCoordinates({ name: 'Renamed Climb' })
+
+      expect(data.updateClimb.metadata).toEqual({ lat: 44.3, lng: -121.1 })
+    })
+
+    it('saves coordinates and keeps them when they are not part of a later update', async () => {
+      const { data } = await updateCoordinates({ lat: 44.36, lng: -121.14 })
+      expect(data.updateClimb.metadata).toEqual({ lat: 44.36, lng: -121.14 })
+
+      const { data: later } = await updateCoordinates({ description: 'Updated beta' })
+      expect(later.updateClimb.metadata).toEqual({ lat: 44.36, lng: -121.14 })
+    })
+
+    it('saves coordinates of zero', async () => {
+      const { data } = await updateCoordinates({ lat: 0, lng: 0 })
+
+      expect(data.updateClimb.metadata).toEqual({ lat: 0, lng: 0 })
+    })
+
+    it.each([
+      { lat: 44.36 },
+      { lng: -121.14 },
+      { lat: 90.1, lng: -121.14 },
+      { lat: 44.36, lng: -180.1 }
+    ])('rejects incomplete or out of range coordinates: %j', async (input) => {
+      const { errors } = await updateCoordinates(input)
+
+      expect(errors[0].extensions.code).toBe('BAD_USER_INPUT')
+    })
   })
 
   it('returns a BAD_USER_INPUT error when updateClimb cannot find the climb', async () => {

@@ -49,6 +49,10 @@ input SingleClimbChangeInput {
   length: Int
   "Number of fixed anchors"
   boltsCount: Int
+  "Latitude of the climb (WGS 84). Must be sent together with lng. New climbs default to the coordinates of their area."
+  lat: Float
+  "Longitude of the climb (WGS 84). Must be sent together with lat."
+  lng: Float
   "List of Pitch objects representing individual pitches of a multi-pitch climb"
   pitches: [PitchInput]
   experimentalAuthor: ExperimentalAuthorType
@@ -73,6 +77,10 @@ input SingleClimbInput {
   length: Int
   "Number of fixed anchors"
   boltsCount: Int
+  "Latitude of the climb (WGS 84). Must be sent together with lng."
+  lat: Float
+  "Longitude of the climb (WGS 84). Must be sent together with lat."
+  lng: Float
   "List of Pitch objects representing individual pitches of a multi-pitch climb"
   pitches: [PitchInput]
   experimentalAuthor: ExperimentalAuthorType
@@ -86,14 +94,31 @@ input GradeTypeInput {
   brazilianCrux: String
   font: String
   uiaa: String
+  saxon: String
+  norwegian: String
+  aid: String
+  ai: String
+  wi: String
 }
 
+"""
+A pitch of a multi-pitch climb. The list of pitches sent with a climb replaces the existing one, so pitches
+that are left out are removed. Fields that are left out of an existing pitch keep their value.
+"""
 input PitchInput {
-  id: ID!
-  parentId: ID!
+  "Pitch UUID. Required to update an existing pitch. Generated if omitted."
+  id: ID
+  "Climb UUID. Defaults to the climb being updated."
+  parentId: ID
+  "The number of the pitch in the sequence"
   pitchNumber: Int!
   grades: GradeTypeInput
   disciplines: DisciplineType
+  "Length in meters"
+  length: Int
+  "Number of fixed anchors"
+  boltsCount: Int
+  description: String
 }
 
 input DisciplineType {

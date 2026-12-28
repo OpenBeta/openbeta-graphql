@@ -135,6 +135,23 @@ describe('Aggregate Crag Stats', () => {
     )
   })
 
+  it('Provides aggregates for partial grade contexts', () => {
+    const crag = {
+      gradeContext: 'POL',
+      climbs: [
+        { name: 'Polish boulder', grades: { font: '6b' }, type: { bouldering: true } },
+        { name: 'Polish route', grades: {}, type: { sport: true } }
+      ],
+      totalClimbs: 2
+    }
+    // @ts-expect-error partial test fixture
+    const actual = aggregateCragStats(crag)
+    expect(actual.byDiscipline.bouldering?.total).toBe(1)
+    expect(actual.byDiscipline.sport?.total).toBe(1)
+    expect(actual.byDiscipline.sport?.bands.unknown).toBe(1)
+    expect(actual.byGrade).toEqual([{ label: '6b', count: 1 }])
+  })
+
   it.todo('Provides crag stat aggregates in FR grade context')
 
   it('Provides defaults for no climbs in crag', () => {

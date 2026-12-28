@@ -1,3 +1,4 @@
+import { geometry, Point } from '@turf/helpers'
 import { GraphQLError } from 'graphql'
 import { ApolloServerErrorCode } from '@apollo/server/errors'
 import { ClientSession } from 'mongoose'
@@ -10,6 +11,7 @@ import { ChangeRecordMetadataType } from '../db/ChangeLogType.js'
 import { getClimbModel } from '../db/ClimbSchema.js'
 import { ClimbChangeDocType, ClimbChangeInputType, ClimbEditOperationType, ClimbType, IPitch } from '../db/ClimbTypes.js'
 import { aggregateCragStats } from '../db/utils/Aggregate.js'
+import { isLatitude, isLongitude } from '../geo-utils.js'
 import { sanitize, sanitizeStrict } from '../utils/sanitize.js'
 import ChangeLogDataSource from './ChangeLogDataSource.js'
 import ClimbDataSource from './ClimbDataSource.js'
@@ -47,7 +49,7 @@ export default class MutableClimbDataSource extends ClimbDataSource {
       }
     }
 
-    const existingIds = await this.climbModel.find({ _id: { $in: newClimbIds } }).select('_id')
+    const existingClimbs = await this.climbModel.find({ _id: { $in: newClimbIds } }).select('_id pitches metadata.lnglat').session(session).lean()
 
     interface IdMapType {
       id: MUUID
@@ -56,7 +58,7 @@ export default class MutableClimbDataSource extends ClimbDataSource {
 
     // A list of ID objects to track whether the ID exists in the DB
     const idList = newClimbIds.reduce<IdMapType[]>((acc, curr) => {
-      if (existingIds.some(item => item._id.toUUID().toString() === curr.toUUID().toString())) {
+      if (existingClimbs.some(item => item._id.toUUID().toString() === curr.toUUID().toString())) {
         acc.push({ id: curr, existed: true })
       } else {
         acc.push({ id: curr, existed: false })
@@ -129,6 +131,29 @@ export default class MutableClimbDataSource extends ClimbDataSource {
       return null
     }
 
+    function resolveLnglat (i: number): Point | undefined {
+      const { lat, lng } = userInput[i]
+      if (lat == null && lng == null) {
+        const existing = existingClimbs.find(item => item._id.toUUID().toString() === newClimbIds[i].toUUID().toString())
+        return existing?.metadata.lnglat ?? parent.metadata.lnglat
+      }
+      if (lat == null || lng == null) {
+        throw new GraphQLError('Must provide both latitude and longitude', {
+          extensions: {
+            code: ApolloServerErrorCode.BAD_USER_INPUT
+          }
+        })
+      }
+      if (!isLatitude(lat) || !isLongitude(lng)) {
+        throw new GraphQLError('Invalid latitude or longitude', {
+          extensions: {
+            code: ApolloServerErrorCode.BAD_USER_INPUT
+          }
+        })
+      }
+      return geometry('Point', [lng, lat]) as Point
+    }
+
     for (let i = 0; i < userInput.length; i++) {
       // when adding new climbs we require name and disciplines
       if (!idList[i].existed && userInput[i].name == null) {
@@ -155,10 +180,11 @@ export default class MutableClimbDataSource extends ClimbDataSource {
         : null
 
       const pitches = userInput[i].pitches
+      const existingPitches = existingClimbs.find(item => item._id.toUUID().toString() === newClimbIds[i].toUUID().toString())?.pitches
 
       const newPitchesWithIDs = pitches != null
         ? pitches.map((pitch): IPitch => {
-          const { id, ...partialPitch } = pitch // separate 'id' input and rest of the pitch properties to avoid duplicate id and _id
+          const { id, description, ...partialPitch } = pitch // separate 'id' input and rest of the pitch properties to avoid duplicate id and _id
           if (partialPitch.pitchNumber === undefined) {
             throw new GraphQLError('Each pitch in a multi-pitch climb must have a pitchNumber representing its sequence in the climb. Please ensure that every pitch is numbered.', {
               extensions: {
@@ -166,10 +192,13 @@ export default class MutableClimbDataSource extends ClimbDataSource {
               }
             })
           }
+          const existingPitch = existingPitches?.find(item => item._id.toUUID().toString() === id)
           return {
+            ...existingPitch, // keep the fields that are not part of the update
             _id: muid.from(id ?? muid.v4()), // populate _id
             // feed rest of pitch data
             ...partialPitch,
+            ...description !== undefined && { description: sanitize(description ?? '') },
             parentId: muid.from(partialPitch.parentId ?? newClimbIds[i]),
             pitchNumber: partialPitch.pitchNumber
           }
@@ -207,7 +236,7 @@ export default class MutableClimbDataSource extends ClimbDataSource {
         ...Object.keys(content).length > 0 && { content },
         metadata: {
           areaRef: parent.metadata.area_id,
-          lnglat: parent.metadata.lnglat,
+          lnglat: resolveLnglat(i),
           ...resolveLeftRightIndex(i)
         },
         ...!idList[i].existed && { createdBy: experimentalUserId ?? userId },

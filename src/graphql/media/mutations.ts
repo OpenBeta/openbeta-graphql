@@ -1,13 +1,23 @@
 import muid from 'uuid-mongodb'
 import mongoose from 'mongoose'
 import { GQLContext } from '../../types.js'
-import { EntityTag, EntityTagDeleteGQLInput, AddEntityTagGQLInput, MediaObject, UploadedMediaObjectGQLInput, DeleteMediaGQLInput } from '../../db/MediaObjectTypes.js'
+import { EntityTag, EntityTagDeleteGQLInput, AddEntityTagGQLInput, MediaObject, UploadedMediaObjectGQLInput, DeleteMediaGQLInput, UpdateMediaGQLInput } from '../../db/MediaObjectTypes.js'
 
 const MediaMutations = {
   addMediaObjects: async (_: any, args, { dataSources }: GQLContext): Promise<MediaObject[]> => {
     const { media } = dataSources
     const { input }: { input: UploadedMediaObjectGQLInput[] } = args
     return await media.addUploadedMediaObjects(input)
+  },
+
+  updateMediaObject: async (_: any, args, { dataSources }: GQLContext): Promise<MediaObject> => {
+    const { media } = dataSources
+    const { input }: { input: UpdateMediaGQLInput } = args
+    const { mediaId, description } = input
+    return await media.updateMediaObject({
+      mediaId: new mongoose.Types.ObjectId(mediaId),
+      description
+    })
   },
 
   deleteMediaObject: async (_: any, args, { dataSources }: GQLContext): Promise<boolean> => {
