@@ -36,6 +36,9 @@ export type AreaType = IAreaProps & {
  * if you are working with data that exists inside the database.
  */
 export interface IAreaProps extends AuthorMetadata {
+  /**
+   * Internal MongoDB ObjectId. Use uuid for public API references.
+   */
   _id: mongoose.Types.ObjectId
 
   /**
@@ -69,14 +72,15 @@ export interface IAreaProps extends AuthorMetadata {
    */
   children: mongoose.Types.ObjectId[]
   /**
-   * ancestors ids of this areas parents, traversing up the heirarchy to the root area.
-   * This is encoded as a string, but is really an array delimited by comma.
+   * UUIDs of this area's hierarchy path from the root area to this area, inclusive
+   * (root first, this area last). Encoded as a comma-delimited string in MongoDB
+   * and exposed as an array by GraphQL.
    * @see https://www.mongodb.com/docs/manual/tutorial/model-tree-structures-with-materialized-paths/
    */
   ancestors: string
   /**
-   * pathTokens names of this areas parents, traversing up the heirarchy to the root area
-   * with the current area being the last element.
+   * Area names matching `ancestors` in the same root-first order, including
+   * this area as the last element.
    */
   pathTokens: string[]
 

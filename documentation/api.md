@@ -1,0 +1,187 @@
+# OpenBeta GraphQL API guide
+
+> **Canonical API documentation:** This file is the source of truth for consumer-facing API usage in this repository. Update it together with the relevant `src/graphql/schema/*.gql` descriptions whenever GraphQL fields, identifiers, hierarchy semantics, authentication, pagination/limits, or data export instructions change. See [Rules for documentation](../AGENTS.md#rules-for-documentation).
+
+## Endpoints
+
+- **Production GraphQL:** `https://api.openbeta.io/`
+- **Staging GraphQL:** `https://stg-api.openbeta.io/`
+- **Health check:** `GET /health`
+
+Queries and mutations use `POST` with a JSON body (`query`, optional `operationName`, optional `variables`). The schema descriptions in [`src/graphql/schema`](../src/graphql/schema) are exposed through GraphQL introspection and can be explored with a GraphQL playground (for example <https://graphiql-online.com/>).
+
+## Authentication
+
+Most read queries are public. Mutations and protected operations require a bearer token:
+
+```http
+Authorization: Bearer <access-token>
+```
+
+The token is an Auth0 JWT validated against the configured JWKS endpoint; roles and user identity are read from claims. Missing or invalid tokens can still access public queries, but protected operations return a `FORBIDDEN` error (`Not Authorised!`, HTTP 401). For local development, `yarn serve-dev` enables local auth bypass; see the [README](../README.md).
+
+## Identifiers: `id` vs `uuid`
+
+Use UUIDs for public API references. The `id` field does not have the same meaning on every type.
+
+| Type | Field | Meaning |
+| --- | --- | --- |
+| `Area` | `id` | Internal MongoDB ObjectId as a 24-character hex string. **Do not use this as the public area identifier**; it is not what `ancestors` contains. |
+| `Area` | `uuid` | Stable public area UUID. Also returned as `metadata.area_id` and `metadata.areaId`. Use it with `area(uuid:)` and in `bulkAreas` paths. |
+| `Climb` | `uuid` | Stable public climb UUID. Use it with `climb(uuid:)`. |
+| `Climb` | `id` | Currently returns the same UUID as `uuid` (kept for backward compatibility). Prefer `uuid` for new integrations. |
+| `Climb` | `metadata.climb_id` / `metadata.climbId` | Same climb UUID as `climb.uuid`. |
+
+Example: when an area has `uuid: "d5c5b1f0-..."`, `metadata.area_id` and `metadata.areaId` return the same UUID, while `id` is a different MongoDB ObjectId.
+
+## Area and climb hierarchy fields
+
+### `Area.ancestors` and `Area.pathTokens`
+
+`Area.ancestors` is an array of **area UUIDs** describing the hierarchy path from the root area to this area, **inclusive**:
+
+- Order is **root first, this area last**.
+- Values match `Area.uuid` / `metadata.area_id` — they are **not** `Area.id` values.
+- `Area.pathTokens` contains the corresponding **area names** in the same root-to-this-area order and has the same length.
+- Internally the path is stored as a comma-separated materialized path; GraphQL exposes it as an array.
+
+Example for a crag `Yosemite Valley` nested under `USA` → `California`:
+
+```json
+{
+  "uuid": "33333333-3333-4333-8333-333333333333",
+  "ancestors": [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222",
+    "33333333-3333-4333-8333-333333333333"
+  ],
+  "pathTokens": ["United States of America", "California", "Yosemite Valley"]
+}
+```
+
+(The UUIDs above are illustrative; in real responses each value is the `uuid` of that area.)
+
+### `Climb.ancestors` and `Climb.pathTokens`
+
+For a climb, these fields describe the **parent area hierarchy** from the root area to the climb's immediate parent area, inclusive:
+
+- `Climb.ancestors` is the root-first array of parent area UUIDs (matching `Area.uuid`).
+- `Climb.pathTokens` is the matching root-first array of area names.
+- The climb's own UUID is not included in these arrays; use `Climb.uuid` / `Climb.id` for the climb itself.
+
+### `bulkAreas` paths
+
+`bulkAreas(ancestors: [String!]!, limit: Int, offset: Int)` downloads a target area and its descendants for a hierarchy path (inclusive):
+
+- `ancestors` is an array of area UUIDs from the root to the target area, root first, target area last. It must contain **at least 2 elements** (for example `[countryUuid, stateUuid]`); fewer than 2 returns `Must provide at least 2 ancestors.`
+- The target area itself is included, along with all descendant areas whose hierarchy starts with that path.
+- Default `limit` is 500 and maximum is 2000; use `limit` and `offset` for pagination.
+
+```graphql
+query AreasInState($ancestors: [String!]!, $limit: Int, $offset: Int) {
+  bulkAreas(ancestors: $ancestors, limit: $limit, offset: $offset) {
+    uuid
+    area_name
+    ancestors
+    pathTokens
+    climbs {
+      uuid
+      name
+      ancestors
+      pathTokens
+    }
+  }
+}
+```
+
+Pass `[countryUuid, stateUuid]` as `ancestors` to retrieve the state and everything beneath it.
+
+## Pagination and limits
+
+- `areas(limit, offset)`: default `limit` is 50, maximum is 500.
+- `bulkAreas(limit, offset)`: default `limit` is 500, maximum is 2000.
+- Other list queries that accept `limit`/`offset` apply the same style of offset pagination; always pass `limit` and `offset` when fetching complete datasets.
+
+## Example queries
+
+### Area by UUID with ancestry
+
+```graphql
+query AreaByUuid($uuid: ID) {
+  area(uuid: $uuid) {
+    id
+    uuid
+    areaName
+    ancestors
+    pathTokens
+    metadata {
+      area_id
+      areaId
+    }
+  }
+}
+```
+
+### Climb by UUID with parent hierarchy
+
+```graphql
+query ClimbByUuid($uuid: ID) {
+  climb(uuid: $uuid) {
+    id
+    uuid
+    name
+    ancestors
+    pathTokens
+    parent {
+      uuid
+      areaName
+    }
+  }
+}
+```
+
+## Data downloads and exports
+
+### Public Parquet dataset
+
+The current public route dataset is published by [OpenBeta/parquet-exporter](https://github.com/OpenBeta/parquet-exporter):
+
+- A GitHub Release is published weekly (Sundays at 00:00 UTC) with `openbeta-climbs.parquet`.
+- The Parquet file contains one row per climb with grades, discipline flags, location hierarchy, coordinates, length, bolts, first ascent, safety, and description. See [`schema.sql`](https://github.com/OpenBeta/parquet-exporter/blob/main/schema.sql).
+- The exporter includes `parquet2json.py` for converting the file to JSON/GeoJSON.
+- The exporter documents OpenBeta route data as CC0 and its code as MIT.
+
+Download the latest release programmatically:
+
+```bash
+curl -L -o openbeta-climbs.parquet \
+  https://github.com/OpenBeta/parquet-exporter/releases/latest/download/openbeta-climbs.parquet
+```
+
+Or discover the current release and asset via the GitHub API:
+
+```bash
+curl -sL https://api.github.com/repos/OpenBeta/parquet-exporter/releases/latest
+```
+
+### Self-hosted JSON export
+
+`OpenBeta/openbeta-export` is a private/internal bot repository used by the production `export.sh` workflow; it is not publicly cloneable. To generate the same style of JSON export from your own MongoDB instance:
+
+```bash
+yarn export:json:full --output ./openbeta-export
+```
+
+This writes JSON documents for areas (with populated climbs) into directory paths derived from `pathTokens`. The command requires the MongoDB environment configuration in `.env` and a running MongoDB instance.
+
+### Live API access
+
+For selective or always-current data, query the GraphQL API directly using `areas`, `area`, `climb`, and `bulkAreas` with `limit`/`offset` pagination. See the examples above and the schema files for available fields.
+
+## Maintaining this guide
+
+When changing the GraphQL schema, resolvers, permissions, pagination behavior, or export/download workflows:
+
+1. Update the affected `src/graphql/schema/*.gql` descriptions (they are surfaced through GraphQL introspection).
+2. Update this file with any consumer-facing behavior or example changes.
+3. Keep `README.md` links pointing here instead of duplicating details.

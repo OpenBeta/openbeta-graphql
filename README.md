@@ -15,6 +15,8 @@ OpenBeta Graph API allows other applications to access the [OpenBeta climbing da
 
 We recommend using an online [playground](https://graphiql-online.com) to explore the API.
 
+**API guide:** See [documentation/api.md](documentation/api.md) for the canonical reference on identifiers (`id` vs `uuid`), `ancestors`/`pathTokens`, authentication, pagination, and data downloads.
+
 > [Learn more about GraphQL](https://graphql.org)
 
 ### Example query
@@ -64,6 +66,14 @@ query Example1 {
 }
 ```
 
+### Data downloads
+
+- **Public route dataset:** [OpenBeta/parquet-exporter](https://github.com/OpenBeta/parquet-exporter) publishes a weekly `openbeta-climbs.parquet` GitHub Release.
+- **Self-hosted JSON export:** run `yarn export:json:full --output <directory>` against your MongoDB instance.
+- **Live data:** query this GraphQL API directly.
+
+See [Data downloads and exports](documentation/api.md#data-downloads-and-exports) for programmatic examples and details.
+
 ### Development
 #### Installing mongodb
 
@@ -106,6 +116,7 @@ yarn serve
 
 #### Navigating the codebase
 These links explain the structure and key abstractions of our codebase. It's a good place to start before you go spelunking in the code.
+ - [API guide](documentation/api.md)
  - [Layers](documentation/layers.md)
  - [Testing](documentation/testing.md)
  - [Agent guide](AGENTS.md)

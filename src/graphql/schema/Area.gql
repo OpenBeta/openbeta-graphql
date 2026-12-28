@@ -3,8 +3,11 @@ type Query {
   areas(filter: Filter, sort: Sort, limit: Int, offset: Int): [Area]
 
   """
-  Bulk download an area and its children starting from ancestors paths (inclusive).
-  To keep payload at a reasonable size ancestors must have at least 2 elements.
+  Bulk download a target area and its descendants for an ancestors path (inclusive).
+  ancestors is the area hierarchy path from the root to the target area, made of UUIDs
+  matching Area.uuid/metadata.area_id (root first, target area last). It must contain at
+  least 2 elements, for example [countryUuid, stateUuid]. Results are paginated with
+  limit (default 500, max 2000) and offset.
   """
   bulkAreas(ancestors: [String!]!, limit: Int, offset: Int): [Area]
 
@@ -22,8 +25,15 @@ type Query {
 
 "A climbing area, wall or crag"
 type Area {
+  """
+  Internal MongoDB ObjectId as a 24-character hex string.
+  Use uuid for public API references; id is not the value found in ancestors.
+  """
   id: ID!
-  "We use UUID for identification of areas. The id field is used in internal database relations."
+  """
+  Stable UUID identifier for this area, also exposed as metadata.area_id and metadata.areaId.
+  Use this value with area(uuid:) and when building bulkAreas paths.
+  """
   uuid: ID!
   "The name that this area is commonly identified by"
   area_name: String!
@@ -45,10 +55,16 @@ type Area {
   """
   children: [Area]
 
-  "UUIDs of this areas parents, traversing up the heirarchy to the root area."
+  """
+  UUIDs of the area hierarchy path from the root area to this area, inclusive
+  (root first, this area last). Values match uuid/metadata.area_id, not id.
+  """
   ancestors: [String]!
 
-  "areaNames of this areas parents, traversing up the heirarchy to the root area."
+  """
+  Names of the area hierarchy path from the root area to this area, inclusive
+  (root first, this area last). Same order and length as ancestors.
+  """
   pathTokens: [String]!
 
   "statistics about this area"
@@ -131,7 +147,9 @@ type AreaMetadata {
 
   "Mountainproject ID (if associated)"
   mp_id: String!
+  "Stable area UUID (alias of Area.uuid). Use this value as the public area identifier."
   area_id: ID!
+  "Camel-case alias of area_id (same value as Area.uuid)."
   areaId: ID!
 
   "Array of the polygon vertices (convex hull) containing child areas."
