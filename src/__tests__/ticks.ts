@@ -224,7 +224,7 @@ describe('ticks API', () => {
       expect(createTickRes.userId).toBe(tickOne.userId)
       expect(createTickRes.style).toBe(tickOne.style)
       expect(createTickRes.attemptType).toBe(tickOne.attemptType)
-      expect(createTickRes.dateClimbed).toBe(new Date(tickOne.dateClimbed).getTime())
+      expect(createTickRes.dateClimbed).toBe(tickOne.dateClimbed instanceof Date ? tickOne.dateClimbed.getTime() : null)
       expect(createTickRes.grade).toBe(tickOne.grade)
       expect(createTickRes.source).toBe(tickOne.source)
       expect(createTickRes._id).toBeTruthy()

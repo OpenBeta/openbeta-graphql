@@ -115,7 +115,7 @@ describe('tick mutation ownership authorization (issue #498)', () => {
 
   const buildTickInput = (overrides: Partial<TickInput> = {}): Record<string, unknown> => {
     const input: TickInput = { ...baseTick, ...overrides }
-    return { ...input, dateClimbed: input.dateClimbed.getTime() }
+    return { ...input, dateClimbed: input.dateClimbed == null ? null : input.dateClimbed.getTime() }
   }
 
   const execute = async ({

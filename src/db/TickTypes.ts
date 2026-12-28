@@ -84,9 +84,9 @@ export interface TickInput {
   /**
    * Not the same as date created. Ticks can be back-filled by the user, and do
    * not need to be logged at the time that the tick is created inside the mongo
-   * database.
+   * database. Null when the climber does not know the date.
    */
-  dateClimbed: Date
+  dateClimbed?: Date | null
 
   /**
    * What grade is this tick ascociated with?
