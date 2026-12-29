@@ -17,7 +17,7 @@ import ChangeLogDataSource from './ChangeLogDataSource.js'
 import ClimbDataSource from './ClimbDataSource.js'
 import ExperimentalUserDataSource from './ExperimentalUserDataSource.js'
 import MutableAreaDataSource from './MutableAreaDataSource.js'
-import { withTransaction } from '../utils/helpers.js'
+import { muuidToString, withTransaction } from '../utils/helpers.js'
 
 export interface AddOrUpdateClimbsOptions {
   userId: MUUID
@@ -49,7 +49,17 @@ export default class MutableClimbDataSource extends ClimbDataSource {
       }
     }
 
-    const existingClimbs = await this.climbModel.find({ _id: { $in: newClimbIds } }).select('_id pitches metadata.lnglat').session(session).lean()
+    const existingClimbs = await this.climbModel
+      .find({ _id: { $in: newClimbIds } })
+      .select('_id _deleting pitches metadata.lnglat metadata.areaRef')
+      .session(session)
+      .lean()
+
+    // Existing climbs that belong to another area will be moved to the parent area
+    const movedClimbs = existingClimbs.filter(climb =>
+      climb._deleting == null && muuidToString(climb.metadata.areaRef) !== muuidToString(parentId)
+    )
+    const movedClimbIds = movedClimbs.map(climb => muuidToString(climb._id))
 
     interface IdMapType {
       id: MUUID
@@ -111,7 +121,7 @@ export default class MutableClimbDataSource extends ClimbDataSource {
 
     // when adding new climbs, ensure they are added in expected sort order, such that:
     // * multiple climbs keep the order they're input in.
-    // * all newly added climbs come after existing climbs.
+    // * all newly added climbs (including the ones moved from another area) come after existing climbs.
     const maxExisting = (await this.climbModel
       .find({ _id: { $in: parent.climbs } })
       .select('metadata.left_right_index')
@@ -125,7 +135,7 @@ export default class MutableClimbDataSource extends ClimbDataSource {
         return { left_right_index: userInput[i].leftRightIndex ?? 0 }
       }
       // otherwise, auto-order new climbs
-      if (!idList[i].existed) {
+      if (!idList[i].existed || movedClimbIds.includes(muuidToString(newClimbIds[i]))) {
         return { left_right_index: newClimbLeftRightIndex++ }
       }
       return null
@@ -278,13 +288,29 @@ export default class MutableClimbDataSource extends ClimbDataSource {
         idStrList.push(value.toUUID().toString())
       })
 
-      if (idList.length > 0) {
-        parent.set({ climbs: parent.climbs.concat(idList) })
+      if (idList.length > 0 || movedClimbs.length > 0) {
+        parent.set({ climbs: parent.climbs.concat(idList, movedClimbs.map(climb => climb._id)) })
       }
 
       await parent.save()
 
       await updateStats(parent, session, _change)
+
+      // Remove moved climbs from their previous areas
+      const previousAreaIds = new Set(movedClimbs.map(climb => muuidToString(climb.metadata.areaRef)))
+      for (const areaId of previousAreaIds) {
+        const area = await this.areaModel
+          .findOne({ 'metadata.area_id': muid.from(areaId) })
+          .session(session)
+          .orFail()
+
+        const areaChange: ChangeRecordMetadataType = { ..._change, prevHistoryId: area._change?.historyId }
+        const remainingClimbs = (area.climbs as MUUID[]).filter(id => !movedClimbIds.includes(muuidToString(id)))
+        area.set({ climbs: remainingClimbs, updatedBy: userId, _change: areaChange })
+        await area.save()
+
+        await updateStats(area, session, areaChange)
+      }
 
       if (idStrList.length === newClimbIds.length) {
         return idStrList
@@ -301,6 +327,7 @@ export default class MutableClimbDataSource extends ClimbDataSource {
 
   /**
    * Update one or climbs (or boulder problems).  Add climb to the area if it doesn't exist.
+   * Move climb to the area if it exists in another area.
    * @param parentId parent area id
    * @param changes
    * @returns a list of updated (or newly added) climb IDs
