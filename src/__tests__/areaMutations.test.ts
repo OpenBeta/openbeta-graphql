@@ -97,6 +97,66 @@ describe('area GraphQL mutations', () => {
     ])
   })
 
+  describe('addArea coordinates', () => {
+    const addArea = async (input: object): Promise<any> => {
+      const res = await queryAPI({
+        app,
+        query: `
+          mutation AddArea($input: AreaInput) {
+            addArea(input: $input) { uuid metadata { lat lng bbox } }
+          }
+        `,
+        operationName: 'AddArea',
+        variables: {
+          input: { name: 'Located Area', parentUuid: muuidToString(state.metadata.area_id), ...input }
+        },
+        userUuid,
+        roles: ['editor']
+      })
+
+      expect(res.statusCode).toBe(200)
+      return res.body
+    }
+
+    it('defaults to the coordinates of the parent', async () => {
+      await areas.updateArea(user, state.metadata.area_id, { lat: 44.3, lng: -121.1 })
+
+      const { data } = await addArea({})
+
+      expect(data.addArea.metadata).toMatchObject({ lat: 44.3, lng: -121.1 })
+    })
+
+    it.each([
+      { lat: 44.36, lng: -121.14 },
+      { lat: 0, lng: 0 }
+    ])('saves coordinates: %j', async (input) => {
+      const { data } = await addArea(input)
+
+      expect(data.addArea.metadata).toMatchObject(input)
+    })
+
+    it.each([{ isLeaf: true }, { isBoulder: true }])('includes a new crag in the bounds of its parent: %j', async (input) => {
+      const { data } = await addArea({ lat: 44.36, lng: -121.14, ...input })
+
+      const { bbox } = data.addArea.metadata
+      expect(bbox).toHaveLength(4)
+      const parent = await areas.findOneAreaByUUID(state.metadata.area_id)
+      expect(Array.from(parent.metadata.bbox ?? [])).toEqual(bbox)
+      expect(parent.children).toHaveLength(1)
+    })
+
+    it.each([
+      { lat: 44.36 },
+      { lng: -121.14 },
+      { lat: 90.1, lng: -121.14 },
+      { lat: 44.36, lng: -180.1 }
+    ])('rejects incomplete or out of range coordinates: %j', async (input) => {
+      const { errors } = await addArea(input)
+
+      expect(errors[0].extensions.code).toBe('BAD_USER_INPUT')
+    })
+  })
+
   it('updates an area with updateArea including coordinates', async () => {
     const res = await queryAPI({
       app,

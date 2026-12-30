@@ -96,6 +96,10 @@ query AreasInState($ancestors: [String!]!, $limit: Int, $offset: Int) {
 
 Pass `[countryUuid, stateUuid]` as `ancestors` to retrieve the state and everything beneath it.
 
+## Adding areas with coordinates
+
+`addArea` accepts optional `lat` and `lng` (WGS 84). They must be sent together and be in range, otherwise the mutation returns a `BAD_USER_INPUT` error. Without them, the new area gets the coordinates of its parent.
+
 ## Pagination and limits
 
 - `areas(limit, offset)`: default `limit` is 50, maximum is 500.
