@@ -191,6 +191,12 @@ type EntityTag {
 
   "Topo data"
   topoData: JSONObject
+
+  "The tagged area. Null if the tag is for a climb, or the area no longer exists."
+  area: Area
+
+  "The tagged climb. Null if the tag is for an area, or the climb no longer exists."
+  climb: Climb
 }
 
 "Represent a media object"

@@ -69,6 +69,12 @@ For a climb, these fields describe the **parent area hierarchy** from the root a
 - `Climb.pathTokens` is the matching root-first array of area names.
 - The climb's own UUID is not included in these arrays; use `Climb.uuid` / `Climb.id` for the climb itself.
 
+### `EntityTag.area` and `EntityTag.climb`
+
+A photo's `entityTags` link to what is tagged. `area` is set for area tags (`type` 1) and `climb` for climb tags (`type` 0). The other one is `null`, and both are `null` if the tagged area or climb no longer exists.
+
+Unlike `areaName`, `climbName` and `ancestors` on the tag itself, which are saved when the tag is created, these return the current data.
+
 ### `bulkAreas` paths
 
 `bulkAreas(ancestors: [String!]!, limit: Int, offset: Int)` downloads a target area and its descendants for a hierarchy path (inclusive):
