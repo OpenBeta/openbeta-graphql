@@ -250,6 +250,44 @@ mutation ImportClimbRatings($input: [ClimbRatingInput!]!) {
 
 Mountain Project import policy: map `Your Stars` whole-star values (1–4, the same scale as OpenBeta ratings) 1:1 to the importing user's single per-climb rating with `source: MP` (via `importClimbRatings`); ignore blank, zero (`0` = MP "bomb"), `-1` (unrated), or out-of-range values and do not erase an existing rating when MP has no stars. Do not mix MP `Avg Stars` into OpenBeta averages or quality index because the CSV does not include vote counts. Ratings are removed when their climb is deleted.
 
+## Indigenous/traditional area names
+
+Areas can carry one or more Indigenous or traditional names alongside the canonical `areaName`:
+
+```graphql
+type AreaContent {
+  description: String
+  areaLocation: String
+  indigenousNames: [IndigenousName!]!
+}
+
+type IndigenousName {
+  name: String!
+  language: String
+  nation: String
+  source: String
+}
+```
+
+- `indigenousNames` is a non-null list and returns `[]` when an area has no recorded names.
+- Names are stored in `Area.content.indigenousNames` and preserve exact UTF-8 orthography (no slugification, case-folding, or diacritic stripping). `name` is trimmed/sanitized and must be non-empty; optional `language`, `nation`, and `source` fields are trimmed and omitted when blank.
+- Limits: at most 20 entries; `name` ≤ 200 characters, `language`/`nation` ≤ 100, `source` ≤ 500. Invalid input returns `BAD_USER_INPUT`.
+- Update through `updateArea` (`AreEditableFieldsInput.indigenousNames`, editor role required). The list uses whole-list replace semantics: omit the field to leave existing names unchanged; pass `[]` to clear the list.
+- Indigenous names are metadata/display only: they do not change `areaName` uniqueness, `pathTokens`, `ancestors`, friendly URL slugs, or search/Typesense behavior (area synonyms are tracked separately in #188). Changes are recorded in area edit history.
+
+Example update:
+
+```graphql
+mutation UpdateAreaNames($input: AreEditableFieldsInput) {
+  updateArea(input: $input) {
+    uuid
+    content {
+      indigenousNames { name language nation source }
+    }
+  }
+}
+```
+
 ## Hierarchy change history
 
 Renaming an area updates `pathTokens` on that area and all of its descendant areas. Descendant `pathTokens` updates are derived from the rename and are not recorded as separate full-document change-history entries; the change set records the directly edited area. Descendant queries and exports still reflect the updated path names.

@@ -178,8 +178,24 @@ input AreEditableFieldsInput {
   lng: Float
   description: String
   areaLocation: String
+  """
+  Indigenous/traditional names for this area. Whole-list replace when provided:
+  omit to leave unchanged and pass [] to clear the list.
+  """
+  indigenousNames: [IndigenousNameInput!]
   experimentalAuthor: ExperimentalAuthorType
   leftRightIndex: Int
+}
+
+input IndigenousNameInput {
+  "The name in its exact orthography (UTF-8). Non-empty after trimming."
+  name: String!
+  "Optional language name."
+  language: String
+  "Optional Nation, people, or community associated with the name."
+  nation: String
+  "Optional citation or source URL."
+  source: String
 }
 
 "Area sorting input param"

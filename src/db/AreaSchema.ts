@@ -1,7 +1,7 @@
 import mongoose from 'mongoose'
 import muuid from 'uuid-mongodb'
 
-import { AreaType, IAreaContent, IAreaMetadata, AggregateType, CountByGroupType, CountByDisciplineType, CountByGradeBandType, DisciplineStatsType, OperationType } from './AreaTypes.js'
+import { AreaType, IAreaContent, IAreaMetadata, IndigenousName, AggregateType, CountByGroupType, CountByDisciplineType, CountByGradeBandType, DisciplineStatsType, OperationType } from './AreaTypes.js'
 import { PointSchema } from './ClimbSchema.js'
 import { ChangeRecordMetadataType } from './ChangeLogType.js'
 import { GradeContexts } from '../GradeUtils.js'
@@ -61,9 +61,17 @@ const MetadataSchema = new Schema<IAreaMetadata>({
   }
 }, { _id: false })
 
+const IndigenousNameSchema = new Schema<IndigenousName>({
+  name: { type: Schema.Types.String, required: true },
+  language: { type: Schema.Types.String },
+  nation: { type: Schema.Types.String },
+  source: { type: Schema.Types.String }
+}, { _id: false })
+
 const ContentSchema = new Schema<IAreaContent>({
   description: { type: Schema.Types.String },
-  areaLocation: { type: Schema.Types.String }
+  areaLocation: { type: Schema.Types.String },
+  indigenousNames: { type: [IndigenousNameSchema], default: [] }
 }, { _id: false })
 
 export const CountByGroup = new Schema<CountByGroupType>({
