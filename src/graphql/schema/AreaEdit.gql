@@ -185,6 +185,8 @@ input AreEditableFieldsInput {
   indigenousNames: [IndigenousNameInput!]
   experimentalAuthor: ExperimentalAuthorType
   leftRightIndex: Int
+  "The grade context for this area's climbs. One of ALSK, AU, BRZ, FIN, FR, HK, NWG, POL, SA, SWE, SX, UIAA, UK, US. New child areas inherit the value; existing child areas and climbs are not rewritten. Omit or pass null to keep the current value; grade contexts cannot be cleared."
+  gradeContext: String
 }
 
 input IndigenousNameInput {

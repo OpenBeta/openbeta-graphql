@@ -502,8 +502,17 @@ export default class MutableAreaDataSource extends AreaDataSource {
         lat,
         lng,
         indigenousNames,
-        experimentalAuthor
+        experimentalAuthor,
+        gradeContext
       } = document
+
+      if (gradeContext != null && !Object.values(GradeContexts).includes(gradeContext)) {
+        throw new GraphQLError(`Invalid grade context '${gradeContext}'. Supported values: ${Object.values(GradeContexts).join(', ')}`, {
+          extensions: {
+            code: ApolloServerErrorCode.BAD_USER_INPUT
+          }
+        })
+      }
 
       // See https://github.com/OpenBeta/openbeta-graphql/issues/244
       let experimentalAuthorId: MUUID | null = null
@@ -551,6 +560,7 @@ export default class MutableAreaDataSource extends AreaDataSource {
       }
 
       if (shortCode != null) area.set({ shortCode: shortCode.trim().toUpperCase() })
+      if (gradeContext != null) area.set({ gradeContext })
       if (isDestination != null) area.set({ 'metadata.isDestination': isDestination })
       if (isLeaf != null) area.set({ 'metadata.leaf': isLeaf })
       if (isBoulder != null) {

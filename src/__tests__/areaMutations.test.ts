@@ -13,6 +13,7 @@ const AREA_FIELDS = `
   area_name
   ancestors
   pathTokens
+  gradeContext
   totalClimbs
   metadata {
     leaf
@@ -54,6 +55,21 @@ describe('area GraphQL mutations', () => {
     await server?.stop()
     await inMemoryDB?.close()
   })
+
+  const updateArea = async (input: object): Promise<any> => {
+    return await queryAPI({
+      app,
+      query: `
+        mutation UpdateArea($input: AreEditableFieldsInput) {
+          updateArea(input: $input) { ${AREA_FIELDS} }
+        }
+      `,
+      operationName: 'UpdateArea',
+      variables: { input },
+      userUuid,
+      roles: ['editor']
+    })
+  }
 
   it('creates an area with addArea and exposes it via the parent children query', async () => {
     const res = await queryAPI({
@@ -187,6 +203,85 @@ describe('area GraphQL mutations', () => {
     expect(area.metadata.lat).toBeCloseTo(44.5)
     expect(area.metadata.lng).toBeCloseTo(-121.5)
     expect(area.pathTokens).toEqual(['United States of America', 'Renamed State'])
+    expect(area.gradeContext).toBe('US')
+  })
+
+  describe('updateArea gradeContext', () => {
+    const stateUuid = (): string => muuidToString(state.metadata.area_id)
+
+    it('exposes gradeContext as a nullable input and a non-null Area field', async () => {
+      const res = await queryAPI({
+        app,
+        query: `
+          query GradeContextSchema {
+            input: __type(name: "AreEditableFieldsInput") {
+              inputFields { name type { kind name ofType { kind name } } }
+            }
+            output: __type(name: "Area") {
+              fields { name type { kind name ofType { kind name } } }
+            }
+          }
+        `,
+        operationName: 'GradeContextSchema'
+      })
+
+      expect(res.statusCode).toBe(200)
+      expect(res.body.errors).toBeUndefined()
+      expect(res.body.data.input.inputFields).toContainEqual({
+        name: 'gradeContext',
+        type: { kind: 'SCALAR', name: 'String', ofType: null }
+      })
+      expect(res.body.data.output.fields).toContainEqual({
+        name: 'gradeContext',
+        type: { kind: 'NON_NULL', name: null, ofType: { kind: 'SCALAR', name: 'String' } }
+      })
+    })
+
+    it('sets and then updates the grade context', async () => {
+      const setRes = await updateArea({ uuid: stateUuid(), gradeContext: 'FR' })
+
+      expect(setRes.statusCode).toBe(200)
+      expect(setRes.body.errors).toBeUndefined()
+      expect(setRes.body.data.updateArea.gradeContext).toBe('FR')
+      expect((await areas.findOneAreaByUUID(state.metadata.area_id))?.gradeContext).toBe('FR')
+
+      const updateRes = await updateArea({ uuid: stateUuid(), gradeContext: 'AU' })
+
+      expect(updateRes.statusCode).toBe(200)
+      expect(updateRes.body.errors).toBeUndefined()
+      expect(updateRes.body.data.updateArea.gradeContext).toBe('AU')
+      expect((await areas.findOneAreaByUUID(state.metadata.area_id))?.gradeContext).toBe('AU')
+    })
+
+    it('keeps the existing grade context when gradeContext is omitted or null', async () => {
+      await updateArea({ uuid: stateUuid(), gradeContext: 'FR' })
+
+      const omittedRes = await updateArea({ uuid: stateUuid(), areaName: 'Renamed Without Grade Context' })
+
+      expect(omittedRes.statusCode).toBe(200)
+      expect(omittedRes.body.errors).toBeUndefined()
+      expect(omittedRes.body.data.updateArea.gradeContext).toBe('FR')
+      expect((await areas.findOneAreaByUUID(state.metadata.area_id))?.gradeContext).toBe('FR')
+
+      const nullRes = await updateArea({ uuid: stateUuid(), gradeContext: null })
+
+      expect(nullRes.statusCode).toBe(200)
+      expect(nullRes.body.errors).toBeUndefined()
+      expect(nullRes.body.data.updateArea.gradeContext).toBe('FR')
+      expect((await areas.findOneAreaByUUID(state.metadata.area_id))?.gradeContext).toBe('FR')
+    })
+
+    it.each(['', 'INVALID', 'us'])(
+      'rejects an invalid grade context %j without changing the area',
+      async (gradeContext) => {
+        const res = await updateArea({ uuid: stateUuid(), gradeContext })
+
+        expect(res.statusCode).toBe(200)
+        expect(res.body.errors[0].extensions.code).toBe('BAD_USER_INPUT')
+        expect(res.body.errors[0].message).toContain('Invalid grade context')
+        expect((await areas.findOneAreaByUUID(state.metadata.area_id))?.gradeContext).toBe('US')
+      }
+    )
   })
 
   it('rejects updateArea when latitude is supplied without longitude', async () => {
