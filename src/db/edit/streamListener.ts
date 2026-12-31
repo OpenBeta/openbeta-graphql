@@ -130,6 +130,14 @@ const recordChange = async ({ source, dbOp, fullDocument, updateDescription, _id
       return await ChangeLogDataSource.getInstance().record(newDocument).then(async () => await updateClimbIndex(fullDocument as ClimbType, dbOp))
     }
     case DocumentKind.areas: {
+      // Renaming an area updates pathTokens on every descendant in the same changeset.
+      // Those derived updates do not need their own full-document history entries; doing so
+      // pushes every descendant into one growing change_logs document.
+      if (dbOp === 'update' && isDerivedPathTokensUpdate(updateDescription)) {
+        await updateAreaIndex(fullDocument as AreaType, dbOp)
+        return
+      }
+
       const newDocument: BaseChangeRecordType = {
         _id,
         dbOp,
@@ -137,7 +145,8 @@ const recordChange = async ({ source, dbOp, fullDocument, updateDescription, _id
         updateDescription: dotifyUpdateDescription(updateDescription),
         kind: DocumentKind.areas
       }
-      return await ChangeLogDataSource.getInstance().record(newDocument).then(async () => await updateAreaIndex(fullDocument as AreaType, dbOp))
+      await ChangeLogDataSource.getInstance().record(newDocument)
+      return await updateAreaIndex(fullDocument as AreaType, dbOp)
     }
     case DocumentKind.organizations: {
       const newDocument: BaseChangeRecordType = {
@@ -182,6 +191,27 @@ interface UpdateDescriptionType {
   updatedFields?: Object
   removedFields?: Object
   truncatedArrays?: Object
+}
+
+const isPathTokensField = (field: string): boolean =>
+  field === 'pathTokens' || field.startsWith('pathTokens.') || field.startsWith('pathTokens[')
+
+/**
+ * True for internal pathTokens propagation writes (for example renaming a parent area).
+ * These only mutate derived hierarchy data plus change metadata, not user-authored fields.
+ */
+const isDerivedPathTokensUpdate = (updateDescription: UpdateDescriptionType | undefined): boolean => {
+  const updatedFields = updateDescription?.updatedFields as Record<string, unknown> | undefined
+  if (updatedFields == null || typeof updatedFields !== 'object') return false
+  const fields = Object.keys(updatedFields)
+  if (!fields.some(isPathTokensField)) return false
+  return fields.every(field =>
+    isPathTokensField(field) ||
+    field === '_change' || field.startsWith('_change.') ||
+    field === 'updatedAt' ||
+    field === 'updatedBy' ||
+    field === '__v'
+  )
 }
 
 /**

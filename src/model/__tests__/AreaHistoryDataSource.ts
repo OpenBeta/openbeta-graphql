@@ -3,6 +3,7 @@ import muuid from 'uuid-mongodb'
 import MutableAreaDataSource from '../MutableAreaDataSource.js'
 import ChangeLogDataSource from '../ChangeLogDataSource.js'
 import { OperationType } from '../../db/AreaTypes.js'
+import { muuidToString } from '../../utils/helpers.js'
 import inMemoryDB from '../../utils/inMemoryDB.js'
 import waitForExpect from 'wait-for-expect'
 import jest from 'jest-mock'
@@ -90,6 +91,52 @@ describe('Area history', () => {
 
     // Verify USA history links
     expect(usaHistory[0].changes[0])
+  })
+
+  it('records only the directly edited area when renaming a tree', async () => {
+    const country = await areas.addCountry('de')
+    const state = await areas.addArea(testUser, 'Rename State', country.metadata.area_id)
+    const region = await areas.addArea(testUser, 'Rename Region', state?.metadata.area_id)
+    const crag1 = await areas.addArea(testUser, 'Rename Crag 1', region?.metadata.area_id)
+    const crag2 = await areas.addArea(testUser, 'Rename Crag 2', region?.metadata.area_id)
+    if (state == null || region == null || crag1 == null || crag2 == null) fail()
+
+    // Drain the addArea events before starting the rename measurement.
+    await waitForExpect(() => expect(onChange).toHaveBeenCalledTimes(9))
+    onChange.mockClear()
+    await ChangeLogDataSource.getInstance()._testRemoveAll()
+
+    await areas.updateArea(testUser, state.metadata.area_id, { areaName: 'Renamed State' })
+    await waitForExpect(() => expect(onChange).toHaveBeenCalledTimes(4))
+
+    const stateHistory = await ChangeLogDataSource.getInstance().getAreaChangeSets(state.metadata.area_id)
+    expect(stateHistory).toHaveLength(1)
+    expect(stateHistory[0].operation).toEqual('updateArea')
+    expect(stateHistory[0].changes).toHaveLength(1)
+    expect(muuidToString(stateHistory[0].changes[0].fullDocument.metadata.area_id as any)).toEqual(muuidToString(state.metadata.area_id))
+    expect(stateHistory[0].changes[0].fullDocument.area_name).toEqual('Renamed State')
+
+    const crag1After = await areas.findOneAreaByUUID(crag1.metadata.area_id)
+    expect(crag1After.pathTokens).toEqual([
+      'Germany',
+      'Renamed State',
+      'Rename Region',
+      'Rename Crag 1'
+    ])
+
+    // Derived pathTokens updates on descendants should not appear as user-facing history.
+    const cragHistory = await ChangeLogDataSource.getInstance().getAreaChangeSets(crag1.metadata.area_id)
+    expect(cragHistory.map(h => h.operation)).not.toContain('updateArea')
+
+    // Direct edits to a descendant are still recorded normally.
+    onChange.mockClear()
+    await areas.updateArea(testUser, crag1.metadata.area_id, { description: 'Updated crag beta' })
+    await waitForExpect(() => expect(onChange).toHaveBeenCalledTimes(1))
+
+    const updatedCragHistory = await ChangeLogDataSource.getInstance().getAreaChangeSets(crag1.metadata.area_id)
+    expect(updatedCragHistory).toHaveLength(1)
+    expect(updatedCragHistory[0].operation).toEqual('updateArea')
+    expect(updatedCragHistory[0].changes).toHaveLength(1)
   })
 
   it('should record multiple Areas.setDestination() calls ', async () => {
