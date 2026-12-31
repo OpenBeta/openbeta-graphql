@@ -1,5 +1,6 @@
 import { ApolloServer } from '@apollo/server'
 import express from 'express'
+import { jest } from '@jest/globals'
 import muuid from 'uuid-mongodb'
 
 import { InMemoryDB } from '../utils/inMemoryDB.js'
@@ -11,6 +12,7 @@ import MutableMediaDataSource from '../model/MutableMediaDataSource.js'
 import UserDataSource from '../model/UserDataSource.js'
 import { MediaObject, MediaObjectGQLInput } from '../db/MediaObjectTypes.js'
 import { AreaType } from '../db/AreaTypes.js'
+import { getClimbModel } from '../db/ClimbSchema.js'
 
 describe('media GraphQL queries', () => {
   let server: ApolloServer
@@ -252,5 +254,84 @@ describe('media GraphQL queries', () => {
     expect(allTime.byUsers).toEqual([
       expect.objectContaining({ userUuid, username: 'mediaqueryuser', total: 4 })
     ])
+  })
+
+  describe('entity tag targets', () => {
+    const query = `
+      query TagTargets($input: UserMediaInput) {
+        getUserMedia(input: $input) {
+          mediaUrl
+          entityTags {
+            areaName
+            area { uuid areaName pathTokens ancestors }
+            climb { uuid name pathTokens ancestors parent { areaName } }
+          }
+        }
+      }
+    `
+
+    const getTags = async (): Promise<Record<string, any[]>> => {
+      const res = await queryAPI({
+        app,
+        query,
+        operationName: 'TagTargets',
+        variables: { input: { userUuid, maxFiles: 100 } }
+      })
+      expect(res.statusCode).toBe(200)
+      expect(res.body.errors).toBeUndefined()
+      return Object.fromEntries(res.body.data.getUserMedia.map((m: any) => [m.mediaUrl, m.entityTags]))
+    }
+
+    it('resolves the tagged area or climb with its path', async () => {
+      const tags = await getTags()
+
+      const [areaTag] = tags['/media-query/one.jpg']
+      expect(areaTag.climb).toBeNull()
+      expect(areaTag.area).toEqual({
+        uuid: muuidToString(state.metadata.area_id),
+        areaName: 'Media Query State',
+        pathTokens: state.pathTokens,
+        ancestors: state.ancestors.split(',')
+      })
+
+      const [climbTag] = tags['/media-query/four.jpg']
+      expect(climbTag.area).toBeNull()
+      expect(climbTag.climb).toMatchObject({
+        uuid: climbId,
+        name: 'Media Query Climb',
+        pathTokens: [...state.pathTokens, 'Media Query Crag'],
+        parent: { areaName: 'Media Query Crag' }
+      })
+      expect(climbTag.climb.ancestors).toHaveLength(3)
+    })
+
+    it('looks up all tagged areas and climbs in one batch each', async () => {
+      const areasSpy = jest.spyOn(areas, 'findAreasByUuids')
+      const climbsSpy = jest.spyOn(areas, 'findClimbsWithParentByUuids')
+
+      await getTags()
+
+      expect(areasSpy).toHaveBeenCalledTimes(1)
+      expect(climbsSpy).toHaveBeenCalledTimes(1)
+      areasSpy.mockRestore()
+      climbsSpy.mockRestore()
+    })
+
+    it('returns the current name after the area is renamed', async () => {
+      await areas.updateArea(user, state.metadata.area_id, { areaName: 'Renamed State' })
+
+      const [areaTag] = (await getTags())['/media-query/one.jpg']
+
+      expect(areaTag.area.areaName).toBe('Renamed State')
+      expect(areaTag.area.pathTokens.at(-1)).toBe('Renamed State')
+    })
+
+    it('returns null when the climb no longer exists', async () => {
+      await getClimbModel().deleteOne({ _id: muuid.from(climbId) })
+
+      const [climbTag] = (await getTags())['/media-query/four.jpg']
+
+      expect(climbTag.climb).toBeNull()
+    })
   })
 })

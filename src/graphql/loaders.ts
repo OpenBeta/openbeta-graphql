@@ -3,7 +3,7 @@ import muid from 'uuid-mongodb'
 import type { MUUID } from 'uuid-mongodb'
 
 import type { AreaType } from '../db/AreaTypes.js'
-import type { ClimbType } from '../db/ClimbTypes.js'
+import type { ClimbGQLQueryType, ClimbType } from '../db/ClimbTypes.js'
 import type { MediaObject } from '../db/MediaObjectTypes.js'
 import type { OrganizationType } from '../db/OrganizationTypes.js'
 import type { DataSourcesType } from '../types.js'
@@ -78,7 +78,9 @@ class AreaOrganizationsLoader {
 
 export interface RequestLoaders {
   areasById: RequestBatcher<string, AreaType>
+  areasByUuid: RequestBatcher<string, AreaType>
   climbsById: RequestBatcher<string, ClimbType>
+  climbsWithParentById: RequestBatcher<string, ClimbGQLQueryType>
   imageByteSumByAncestors: RequestBatcher<string, number>
   mediaByAreaId: RequestBatcher<string, MediaObject[]>
   organizationsByArea: AreaOrganizationsLoader
@@ -90,6 +92,11 @@ export const createRequestLoaders = (dataSources: DataSourcesType): RequestLoade
       await dataSources.areas.findAreasByIds(areaIds.map(id => new mongoose.Types.ObjectId(id)))
     ),
 
+    areasByUuid: new RequestBatcher<string, AreaType>(async (areaUuids) => {
+      const areas = await dataSources.areas.findAreasByUuids(areaUuids.map(id => muid.from(id)))
+      return new Map(areas.map(area => [uuidToString(area.metadata.area_id), area]))
+    }),
+
     climbsById: new RequestBatcher<string, ClimbType>(async (climbIds) => {
       const climbs = await dataSources.areas.findManyClimbsByUuids(climbIds.map(id => muid.from(id)))
       const climbsById = new Map<string, ClimbType>()
@@ -97,6 +104,11 @@ export const createRequestLoaders = (dataSources: DataSourcesType): RequestLoade
         climbsById.set(uuidToString(climb._id), climb)
       }
       return climbsById
+    }),
+
+    climbsWithParentById: new RequestBatcher<string, ClimbGQLQueryType>(async (climbIds) => {
+      const climbs = await dataSources.areas.findClimbsWithParentByUuids(climbIds.map(id => muid.from(id)))
+      return new Map(climbs.map(climb => [uuidToString(climb._id), climb]))
     }),
 
     imageByteSumByAncestors: new RequestBatcher<string, number>(async (ancestorPaths) =>
