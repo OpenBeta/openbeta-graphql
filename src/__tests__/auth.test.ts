@@ -178,6 +178,21 @@ const protectedMutations: ProtectedMutationCase[] = [
     allowedRoles: ['editor']
   },
   {
+    name: 'updateUser (requires owner + valid email)',
+    query: `
+      mutation UpdateUser($input: UserProfileInput) {
+        updateUser(input: $input) { userUuid }
+      }
+    `,
+    operationName: 'UpdateUser',
+    variables: (userUuid) => ({
+      input: { userUuid, username: 'authmatrixuser', email: 'auth-matrix@example.com' }
+    }),
+    wrongRoles: [],
+    wrongUserUuid: 'other-user',
+    allowedRoles: []
+  },
+  {
     name: 'updateUserProfile (requires owner + valid email)',
     query: `
       mutation UpdateUserProfile($input: UserProfileInput) {

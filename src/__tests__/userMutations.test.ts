@@ -45,6 +45,58 @@ describe('user GraphQL mutations and remaining queries', () => {
     })
   }
 
+  it('creates, updates and returns a user profile via updateUser', async () => {
+    const updateUser = async (input: Record<string, unknown>): Promise<any> => await queryAPI({
+      app,
+      query: `
+        mutation UpdateUser($input: UserProfileInput) {
+          updateUser(input: $input) {
+            userUuid
+            username
+            displayName
+            bio
+            website
+            avatar
+          }
+        }
+      `,
+      operationName: 'UpdateUser',
+      variables: { input },
+      userUuid,
+      roles: []
+    })
+
+    const createRes = await updateUser({
+      userUuid,
+      username: 'profiletester',
+      email: 'profiletester@example.com',
+      displayName: 'Profile Tester',
+      bio: 'First bio'
+    })
+    expect(createRes.statusCode).toBe(200)
+    expect(createRes.body.errors).toBeUndefined()
+    expect(createRes.body.data.updateUser).toEqual({
+      userUuid,
+      username: 'profiletester',
+      displayName: 'Profile Tester',
+      bio: 'First bio',
+      website: null,
+      avatar: null
+    })
+
+    const updateRes = await updateUser({ userUuid, avatar: '/u/avatar.jpg' })
+    expect(updateRes.statusCode).toBe(200)
+    expect(updateRes.body.errors).toBeUndefined()
+    expect(updateRes.body.data.updateUser).toEqual({
+      userUuid,
+      username: 'profiletester',
+      displayName: 'Profile Tester',
+      bio: 'First bio',
+      website: null,
+      avatar: '/u/avatar.jpg'
+    })
+  })
+
   it('creates and updates a user profile via updateUserProfile', async () => {
     const createRes = await updateProfile({
       userUuid,
