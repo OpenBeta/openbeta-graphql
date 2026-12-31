@@ -8,6 +8,16 @@ type Mutation {
   Update organization attributes
   """
   updateOrganization(input: OrganizationEditableFieldsInput): Organization
+
+  """
+  Soft-delete an organization. Requires the `user_admin` role.
+  The organization is hidden from queries immediately and removed by MongoDB TTL cleanup.
+  """
+  deleteOrganization(input: DeleteOrganizationInput): Organization
+}
+
+input DeleteOrganizationInput {
+  orgId: MUUID!
 }
 
 input AddOrganizationInput {

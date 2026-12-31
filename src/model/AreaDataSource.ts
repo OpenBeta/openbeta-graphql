@@ -134,6 +134,10 @@ export default class AreaDataSource extends MongoDataSource<AreaType> {
     return new Map(areas.map(area => [area._id.toHexString(), area]))
   }
 
+  async findAreasByUuids (uuids: muuid.MUUID[]): Promise<AreaType[]> {
+    return await this.areaModel.find({ 'metadata.area_id': { $in: uuids }, _deleting: { $eq: null } }).lean()
+  }
+
   async findManyClimbsByUuids (uuidList: muuid.MUUID[]): Promise<any> {
     const rs = await this.climbModel.find().where('_id').in(uuidList)
     return rs
@@ -229,9 +233,17 @@ export default class AreaDataSource extends MongoDataSource<AreaType> {
    * @param uuid climb uuid
    */
   async findOneClimbByUUID (uuid: muuid.MUUID): Promise<ClimbGQLQueryType | null> {
-    const rs = await this.climbModel
+    const climbs = await this.findClimbsWithParentByUuids([uuid])
+    return climbs[0] ?? null
+  }
+
+  /**
+   * Find climbs along with their parent area, and the path tokens and ancestors that come from it.
+   */
+  async findClimbsWithParentByUuids (uuids: muuid.MUUID[]): Promise<ClimbGQLQueryType[]> {
+    return await this.climbModel
       .aggregate([
-        { $match: { _id: uuid } },
+        { $match: { _id: { $in: uuids } } },
         // Stage to ensure all discipline fields exist and are booleans. This data may not exist
         // for chronology reasons and is an easier fix than doing migrations.
         {
@@ -263,11 +275,6 @@ export default class AreaDataSource extends MongoDataSource<AreaType> {
           }
         }
       ])
-
-    if (rs != null && rs?.length === 1) {
-      return rs[0]
-    }
-    return null
   }
 
   /**

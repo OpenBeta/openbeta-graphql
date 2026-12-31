@@ -549,7 +549,9 @@ export default class MutableAreaDataSource extends AreaDataSource {
   }
 
   /**
-   * Update path tokens
+   * Update path tokens on this area and its descendants after a rename.
+   * Descendant updates are derived from this rename, so the change stream
+   * listener does not record them as separate full-document history entries.
    * @param session Mongoose session
    * @param changeRecord Changeset metadata
    * @param area area to update
