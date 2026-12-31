@@ -288,6 +288,12 @@ mutation UpdateAreaNames($input: AreEditableFieldsInput) {
 }
 ```
 
+## Updating user profiles
+
+`updateUser` updates the profile of the signed-in user and returns it. The profile is created if it doesn't exist yet, which requires `email`. Fields that are left out or `null` keep their value. Users can only update their own profile.
+
+`updateUserProfile` does the same but only returns a `Boolean`. It is deprecated in favor of `updateUser`.
+
 ## Hierarchy change history
 
 Renaming an area updates `pathTokens` on that area and all of its descendant areas. Descendant `pathTokens` updates are derived from the rename and are not recorded as separate full-document change-history entries; the change set records the directly edited area. Descendant queries and exports still reflect the updated path names.
