@@ -99,6 +99,7 @@ describe('upload-tiles.sh', () => {
     const recordedCalls = calls(h)
     expect(recordedCalls).toHaveLength(4)
     expect(recordedCalls[0]).toContain(`tippecanoe --force -o ${h.workDir}/crags.pmtiles`)
+    expect(recordedCalls[0]).toContain('--drop-rate=1')
     expect(recordedCalls[0]).toContain(`${h.workDir}/crags.0.geojson`)
     expect(recordedCalls[1]).toContain(`rclone copy ${h.workDir}/crags.pmtiles`)
     expect(recordedCalls[1]).toContain(':s3,provider=Cloudflare')
