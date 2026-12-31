@@ -3,6 +3,8 @@ import { geometry } from '@turf/helpers'
 
 import { mongoAreaToTypeSense, mongoClimbToTypeSense } from '../Typesense/transformers.js'
 import { disciplinesToArray, flattenDisciplines, geoToLatLng } from '../Typesense/Utils.js'
+import { getAreaAlternateNames, parseAreaAliases } from '../Typesense/areaAliases.js'
+import { areaSchema } from '../Typesense/TypesenseSchemas.js'
 import { AreaType } from '../../AreaTypes.js'
 import { ClimbExtType, SafetyType } from '../../ClimbTypes.js'
 
@@ -45,12 +47,79 @@ describe('Typesense transformations', () => {
       areaUUID: areaId.toUUID().toString(),
       name: 'Test Crag',
       pathTokens: ['USA', 'Test Crag'],
+      alternateNames: [],
       areaLatLng: [44.3, -121.1],
       leaf: true,
       isDestination: false,
       totalClimbs: 12,
       density: 3.5
     })
+  })
+
+  it('includes Indigenous names and curated aliases in alternateNames', () => {
+    const areaId = muid.v4()
+    const doc = {
+      area_name: 'Red River Gorge',
+      pathTokens: ['USA', 'Kentucky', 'Red River Gorge'],
+      content: {
+        description: '',
+        areaLocation: '',
+        indigenousNames: [
+          { name: 'Sḵwx̱wú7mesh' },
+          { name: 'Red River Gorge' } // canonical names are not duplicated as aliases
+        ]
+      },
+      metadata: {
+        area_id: areaId,
+        lnglat: { type: 'Point', coordinates: [-83.7, 37.8] },
+        leaf: false,
+        isDestination: true
+      },
+      totalClimbs: 1000,
+      density: 2
+    } as unknown as AreaType
+
+    const result = mongoAreaToTypeSense(doc)
+    expect(result.alternateNames).toEqual(['Sḵwx̱wú7mesh', 'The Red'])
+  })
+
+  it('parses curated aliases with comments, name keys, UUID keys, and deduplication', () => {
+    const uuid = muid.v4().toUUID().toString()
+    const parsed = parseAreaAliases(`
+      # comment
+      Red River Gorge | The Red | the red
+      ${uuid} | Mato Tipila | Bear's Lodge
+      red river gorge | Red River Gorge Geological Area
+    `)
+
+    expect(parsed.byName.get('red river gorge')).toEqual(['The Red', 'Red River Gorge Geological Area'])
+    expect(parsed.byUuid.get(uuid.toLowerCase())).toEqual(['Mato Tipila', "Bear's Lodge"])
+
+    const areaDoc = {
+      area_name: 'Red River Gorge',
+      metadata: { area_id: muid.from(uuid) },
+      content: {
+        indigenousNames: [{ name: 'Sḵwx̱wú7mesh' }, { name: 'Sḵwx̱wú7mesh' }]
+      }
+    } as unknown as AreaType
+    expect(getAreaAlternateNames(areaDoc, parsed)).toEqual([
+      'Sḵwx̱wú7mesh',
+      'Mato Tipila',
+      "Bear's Lodge",
+      'The Red',
+      'Red River Gorge Geological Area'
+    ])
+  })
+
+  it('rejects malformed or empty alias lines', () => {
+    expect(() => parseAreaAliases('Only Area Name')).toThrow(/Invalid area alias line 1/)
+    expect(() => parseAreaAliases('Area Name | ')).toThrow(/Invalid area alias line 1/)
+    expect(() => parseAreaAliases('Area Name | Alias | ')).toThrow(/Invalid area alias line 1/)
+  })
+
+  it('declares alternateNames as a searchable field on the areas schema', () => {
+    const field = areaSchema.fields?.find((f: any) => f.name === 'alternateNames')
+    expect(field).toEqual(expect.objectContaining({ name: 'alternateNames', type: 'string[]' }))
   })
 
   it('converts a climb document to a Typesense climb item', () => {

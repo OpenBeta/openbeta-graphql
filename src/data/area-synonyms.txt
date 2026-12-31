@@ -1,0 +1,10 @@
+# Curated search aliases for climbing areas.
+#
+# Format: area UUID or canonical area name | alias | alias ...
+# - Blank lines and lines starting with # are ignored.
+# - UUID keys take precedence for disambiguation; name keys are matched case-insensitively.
+# - Aliases are search-only; structured Indigenous names live in Area.content.indigenousNames (#155).
+Red River Gorge | The Red
+The Buttermilks | Buttermilk Country
+Vedauwoo | The Voo
+Devil's Tower | The Tower | Bear's Lodge

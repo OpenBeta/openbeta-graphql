@@ -83,6 +83,7 @@ export interface AreaTypeSenseItem {
   isDestination: boolean
   totalClimbs: number
   density: number
+  alternateNames: string[]
 }
 
 /**
@@ -101,6 +102,13 @@ export const areaSchema: CollectionCreateSchema = {
       name: 'pathTokens',
       type: 'string[]' as const,
       facet: false
+    },
+    {
+      // Searchable alternate names: structured Indigenous names + curated aliases
+      name: 'alternateNames',
+      type: 'string[]' as const,
+      facet: false,
+      optional: true
     },
     {
       name: 'areaUUID',
