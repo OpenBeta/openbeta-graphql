@@ -106,6 +106,21 @@ Pass `[countryUuid, stateUuid]` as `ancestors` to retrieve the state and everyth
 
 `addArea` accepts optional `lat` and `lng` (WGS 84). They must be sent together and be in range, otherwise the mutation returns a `BAD_USER_INPUT` error. Without them, the new area gets the coordinates of its parent.
 
+## Deleting organizations
+
+`deleteOrganization(input: DeleteOrganizationInput!)` soft-deletes an organization. It requires the `user_admin` role. Pass the organization UUID as `orgId`:
+
+```graphql
+mutation DeleteOrganization($input: DeleteOrganizationInput!) {
+  deleteOrganization(input: $input) {
+    orgId
+    displayName
+  }
+}
+```
+
+On success the mutation returns the soft-deleted organization. The organization is hidden immediately from `organization`, `organizations`, and `Area.organizations`; MongoDB TTL cleanup removes the document later. Deleting an organization that does not exist (or was already deleted) returns `Organization delete error. Reason: Organization not found.` Deletions are recorded in the organization change history.
+
 ## Hierarchy change history
 
 Renaming an area updates `pathTokens` on that area and all of its descendant areas. Descendant `pathTokens` updates are derived from the rename and are not recorded as separate full-document change-history entries; the change set records the directly edited area. Descendant queries and exports still reflect the updated path names.
