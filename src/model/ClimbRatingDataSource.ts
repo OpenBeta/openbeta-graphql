@@ -5,7 +5,6 @@ import mongoose from 'mongoose'
 import muid, { MUUID } from 'uuid-mongodb'
 
 import type { AreaType } from '../db/AreaTypes.js'
-import { getAreaModel } from '../db/AreaSchema.js'
 import { getClimbRatingModel } from '../db/ClimbRatingSchema.js'
 import { getClimbModel } from '../db/ClimbSchema.js'
 import {
@@ -25,7 +24,6 @@ const badInput = (message: string): GraphQLError =>
 export default class ClimbRatingDataSource extends MongoDataSource<ClimbRatingType> {
   ratingModel = getClimbRatingModel()
   climbModel = getClimbModel()
-  areaModel = getAreaModel()
 
   static instance: ClimbRatingDataSource
 
@@ -228,30 +226,34 @@ export default class ClimbRatingDataSource extends MongoDataSource<ClimbRatingTy
    */
   async getAreaSummary (area: AreaType): Promise<ClimbRatingSummaryType | null> {
     const escapedAncestors = area.ancestors.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    const descendantAreas = await this.areaModel.find(
-      {
-        ancestors: { $regex: new RegExp(`^${escapedAncestors}(?:,|$)`) },
-        _deleting: { $eq: null }
-      },
-      { climbs: 1 }
-    ).lean()
-
-    const climbIds: MUUID[] = []
-    for (const descendant of descendantAreas) {
-      for (const climbId of (descendant.climbs ?? []) as MUUID[]) {
-        climbIds.push(climbId)
-      }
-    }
-    if (climbIds.length === 0) return null
-
-    const activeClimbs = await this.climbModel.find(
-      { _id: { $in: climbIds }, _deleting: { $eq: null } },
-      { _id: 1 }
-    ).lean()
-    if (activeClimbs.length === 0) return null
-
+    // Start from the (normally much smaller) ratings collection and join outward.
+    // Loading all descendant climbs for a large area (e.g. a country) is prohibitively slow.
     const rows = await this.ratingModel.aggregate<{ sum: number, count: number }>([
-      { $match: { climbId: { $in: activeClimbs.map(climb => climb._id) } } },
+      {
+        $lookup: {
+          from: 'climbs',
+          localField: 'climbId',
+          foreignField: '_id',
+          as: 'climb'
+        }
+      },
+      { $unwind: '$climb' },
+      { $match: { 'climb._deleting': { $eq: null } } },
+      {
+        $lookup: {
+          from: 'areas',
+          localField: 'climb.metadata.areaRef',
+          foreignField: 'metadata.area_id',
+          as: 'area'
+        }
+      },
+      { $unwind: '$area' },
+      {
+        $match: {
+          'area._deleting': { $eq: null },
+          'area.ancestors': { $regex: new RegExp(`^${escapedAncestors}(?:,|$)`) }
+        }
+      },
       {
         $group: {
           _id: null,
