@@ -110,6 +110,58 @@ export default class MutableOrganizationDataSource extends OrganizationDataSourc
     return cursor.toObject()
   }
 
+  /**
+   * Soft-delete an organization.
+   *
+   * @param user User requesting the deletion
+   * @param orgId Uuid of the organization to delete
+   * @returns Deleted organization document
+   */
+  async deleteOrganization (user: MUUID, orgId: MUUID): Promise<OrganizationType | null> {
+    const session = await this.organizationModel.startSession()
+    let ret: OrganizationType | null = null
+
+    // withTransaction() doesn't return the callback result
+    // see https://jira.mongodb.org/browse/NODE-2014
+    await session.withTransaction(
+      async session => {
+        ret = await this._deleteOrganization(session, user, orgId)
+        return ret
+      }
+    )
+    return ret
+  }
+
+  async _deleteOrganization (session: ClientSession, user: MUUID, orgId: MUUID): Promise<any> {
+    const filter = {
+      orgId,
+      _deleting: { $eq: null }
+    }
+
+    const org = await this.organizationModel.findOne(filter).session(session)
+
+    if (org == null) {
+      throw new Error('Organization delete error. Reason: Organization not found.')
+    }
+
+    const opType = OperationType.deleteOrganization
+    const change = await ChangeLogDataSource.getInstance().create(session, user, opType)
+
+    const _change: ChangeRecordMetadataType = {
+      user,
+      historyId: change._id,
+      operation: opType,
+      seq: 0
+    }
+
+    org._deleting = new Date()
+    org._change = _change
+    org.updatedBy = user
+
+    const cursor = await org.save()
+    return cursor.toObject()
+  }
+
   static instance: MutableOrganizationDataSource
 
   static getInstance (): MutableOrganizationDataSource {

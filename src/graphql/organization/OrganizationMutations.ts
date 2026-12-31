@@ -30,6 +30,15 @@ const OrganizationMutations = {
       input.orgId,
       input
     )
+  },
+
+  deleteOrganization: async (_, { input }, { dataSources, user }: ContextWithAuth): Promise<OrganizationType | null> => {
+    const { organizations } = dataSources
+
+    if (user?.uuid == null) throw new Error('Missing user uuid')
+    if (input?.orgId == null) throw new Error('Missing organization orgId')
+
+    return await organizations.deleteOrganization(user.uuid, input.orgId)
   }
 }
 

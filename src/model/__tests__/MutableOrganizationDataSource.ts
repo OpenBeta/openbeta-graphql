@@ -3,7 +3,7 @@ import muuid from 'uuid-mongodb'
 import MutableOrganizationDataSource from '../MutableOrganizationDataSource.js'
 import MutableAreaDataSource from '../MutableAreaDataSource.js'
 import { createIndexes, getAreaModel, getOrganizationModel } from '../../db/index.js'
-import { OrganizationEditableFieldsType, OrgType } from '../../db/OrganizationTypes.js'
+import { OrganizationEditableFieldsType, OperationType, OrgType } from '../../db/OrganizationTypes.js'
 import { AreaType } from '../../db/AreaTypes.js'
 import { muuidToString } from '../../utils/helpers.js'
 import inMemoryDB from '../../utils/inMemoryDB.js'
@@ -141,6 +141,34 @@ describe('Organization', () => {
       await expect(organizations.updateOrganization(testUser, newOrg.orgId, document))
         .rejects
         .toThrow(/Organization update error. Reason: Associated areas not found: /)
+    })
+  })
+
+  describe('delete', () => {
+    it('should soft-delete an organization and exclude it from queries', async () => {
+      const newOrg = await organizations.addOrganization(testUser, OrgType.localClimbingOrganization, emptyOrg)
+      const deletedOrg = await organizations.deleteOrganization(testUser, newOrg.orgId)
+
+      expect(deletedOrg).toBeDefined()
+      if (deletedOrg == null) {
+        fail('should not reach here.')
+      }
+      expect(deletedOrg._deleting).toBeInstanceOf(Date)
+      expect(deletedOrg._change?.operation).toBe(OperationType.deleteOrganization)
+      expect(deletedOrg._change?.seq).toBe(0)
+      expect(muuidToString(deletedOrg.updatedBy)).toBe(muuidToString(testUser))
+
+      const searchCursor = await organizations.findOrganizationsByFilter()
+      const searchRes = await searchCursor.toArray()
+      expect(searchRes).toHaveLength(0)
+
+      await expect(organizations.findOneOrganizationByOrgId(newOrg.orgId))
+        .rejects
+        .toThrow(/not found/)
+
+      await expect(organizations.deleteOrganization(testUser, newOrg.orgId))
+        .rejects
+        .toThrow(/Organization delete error. Reason: Organization not found./)
     })
   })
 })
