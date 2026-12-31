@@ -26,6 +26,7 @@ const permissions = shield({
     editTick: and(isTickOwner, isTickInputOwner),
     rateClimb: isAuthenticated,
     removeClimbRating: isAuthenticated,
+    importClimbRatings: isAuthenticated,
     updateUserProfile: and(isOwner, isValidEmail),
     addEntityTag: or(isMediaOwner, isUserAdmin),
     removeEntityTag: or(isMediaOwner, isUserAdmin),

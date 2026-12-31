@@ -42,6 +42,12 @@ const REMOVE_CLIMB_RATING = `
   }
 `
 
+const IMPORT_CLIMB_RATINGS = `
+  mutation ImportClimbRatings($input: [ClimbRatingInput!]!) {
+    importClimbRatings(input: $input)
+  }
+`
+
 const CLIMB_RATING_QUERY = `
   query ClimbRating($uuid: ID) {
     climb(uuid: $uuid) {
@@ -150,6 +156,20 @@ describe('climb star ratings', () => {
       query: REMOVE_CLIMB_RATING,
       operationName: 'RemoveClimbRating',
       variables: { climbId },
+      userUuid,
+      roles: []
+    })
+  }
+
+  const importRatings = async (
+    input: Array<{ climbId: string, rating: number, source?: string }>,
+    userUuid: string = userA
+  ): Promise<any> => {
+    return await queryAPI({
+      app,
+      query: IMPORT_CLIMB_RATINGS,
+      operationName: 'ImportClimbRatings',
+      variables: { input },
       userUuid,
       roles: []
     })
@@ -326,6 +346,74 @@ describe('climb star ratings', () => {
     await rate(climbOne, 2, userA)
     const nativeDoc = await getClimbRatingModel().findOne({}).lean()
     expect(nativeDoc?.source).toBe('OB')
+  })
+
+  it('imports ratings in a batch with source MP and last duplicate winning', async () => {
+    const res = await importRatings([
+      { climbId: climbOne, rating: 4 },
+      { climbId: climbOne, rating: 2, source: 'OB' },
+      { climbId: climbTwo, rating: 3 }
+    ])
+    expect(res.statusCode).toBe(200)
+    expect(res.body.errors).toBeUndefined()
+    expect(res.body.data.importClimbRatings).toBe(2)
+
+    const one = await getClimb(climbOne, userA)
+    expect(one.myRating).toBe(2)
+    expect(one.rating.average).toBe(2)
+    const two = await getClimb(climbTwo, userA)
+    expect(two.myRating).toBe(3)
+    expect(two.rating.average).toBe(3)
+
+    const docs = await getClimbRatingModel().find({}).lean()
+    expect(docs).toHaveLength(2)
+    expect(docs.find(doc => ClimbRatingDataSource.toUuidString(doc.climbId) === climbOne)?.source).toBe('OB')
+    expect(docs.find(doc => ClimbRatingDataSource.toUuidString(doc.climbId) === climbTwo)?.source).toBe('MP')
+
+    // Another user's ratings are unaffected by a user's batch import.
+    await importRatings([{ climbId: climbOne, rating: 4 }], userB)
+    const forA = await getClimb(climbOne, userA)
+    const forB = await getClimb(climbOne, userB)
+    expect(forA.myRating).toBe(2)
+    expect(forB.myRating).toBe(4)
+    expect(forA.rating.count).toBe(2)
+  })
+
+  it('validates an entire rating import batch before writing anything', async () => {
+    const before = await getClimbRatingModel().countDocuments({})
+    const badRating = await importRatings([
+      { climbId: climbOne, rating: 4 },
+      { climbId: climbTwo, rating: 5 }
+    ])
+    expect(badRating.body.errors[0].extensions.code).toBe('BAD_USER_INPUT')
+    expect(await getClimbRatingModel().countDocuments({})).toBe(before)
+
+    const missingClimb = await importRatings([
+      { climbId: climbOne, rating: 4 },
+      { climbId: muuidToString(muuid.mode('relaxed').v4()), rating: 3 }
+    ])
+    expect(missingClimb.body.errors[0].extensions.code).toBe('BAD_USER_INPUT')
+    expect(missingClimb.body.errors[0].message).toBe('Climb not found')
+    expect(await getClimbRatingModel().countDocuments({})).toBe(before)
+
+    const empty = await importRatings([])
+    expect(empty.body.errors).toBeUndefined()
+    expect(empty.body.data.importClimbRatings).toBe(0)
+
+    const tooMany = await importRatings(
+      Array.from({ length: 501 }, () => ({ climbId: climbOne, rating: 4 }))
+    )
+    expect(tooMany.body.errors[0].extensions.code).toBe('BAD_USER_INPUT')
+  })
+
+  it('requires authentication for batch rating import', async () => {
+    const res = await request(app).post('/').send({
+      query: IMPORT_CLIMB_RATINGS,
+      operationName: 'ImportClimbRatings',
+      variables: { input: [{ climbId: climbOne, rating: 4 }] }
+    })
+    expect(res.statusCode).toBe(401)
+    expect(res.body.errors[0].extensions.code).toBe('FORBIDDEN')
   })
 
   it('aggregates ratings across an area subtree and returns null for unrated areas', async () => {

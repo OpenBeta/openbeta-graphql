@@ -238,12 +238,17 @@ mutation RemoveClimbRating($climbId: ID!) {
     qualityIndex
   }
 }
+
+mutation ImportClimbRatings($input: [ClimbRatingInput!]!) {
+  importClimbRatings(input: $input)
+}
 ```
 
 - `rateClimb(climbId, rating, source = OB)` upserts the caller's rating. `rating` must be an integer from 1 to 4; `source` is `OB` (native OpenBeta rating) or `MP` (imported from Mountain Project `Your Stars`). Invalid input, missing climbs, and invalid climb IDs return `BAD_USER_INPUT`.
 - `removeClimbRating(climbId)` removes only the caller's rating and returns the updated summary (or `null` when no ratings remain).
+- `importClimbRatings(input)` upserts up to 500 ratings for the authenticated caller in one request (used by server-side importers). Each `ClimbRatingInput` has `climbId`, `rating` (integer 1–4), and optional `source` (defaults to `MP`). All entries are validated before any write; duplicate `climbId`s are deduplicated with the last entry winning; returns the number of unique ratings upserted.
 
-Mountain Project import policy: map `Your Stars` whole-star values (1–4, the same scale as OpenBeta ratings) 1:1 to the importing user's single per-climb rating with `source: MP`; ignore blank, zero, or out-of-range values and do not erase an existing rating when MP has no stars. Do not mix MP `Avg Stars` into OpenBeta averages or quality index because the CSV does not include vote counts. Ratings are removed when their climb is deleted.
+Mountain Project import policy: map `Your Stars` whole-star values (1–4, the same scale as OpenBeta ratings) 1:1 to the importing user's single per-climb rating with `source: MP` (via `importClimbRatings`); ignore blank, zero (`0` = MP "bomb"), `-1` (unrated), or out-of-range values and do not erase an existing rating when MP has no stars. Do not mix MP `Avg Stars` into OpenBeta averages or quality index because the CSV does not include vote counts. Ratings are removed when their climb is deleted.
 
 ## Hierarchy change history
 

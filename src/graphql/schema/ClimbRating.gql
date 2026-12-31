@@ -20,6 +20,29 @@ type Mutation {
     "Climb UUID"
     climbId: ID!
   ): ClimbRatingSummary
+
+  """
+  Import or update multiple ratings for the authenticated user in one batch.
+  Intended for server-side importers (for example Mountain Project `Your Stars`).
+  All entries are validated before any write; duplicate climbIds are deduplicated
+  with the last entry winning. Returns the number of unique ratings upserted.
+  """
+  importClimbRatings(
+    "Rating entries (maximum 500 per request)"
+    input: [ClimbRatingInput!]!
+  ): Int!
+}
+
+"""
+One rating entry for batch import.
+"""
+input ClimbRatingInput {
+  "Climb UUID"
+  climbId: ID!
+  "Whole-star rating from 1 to 4 (Mountain Project scale)"
+  rating: Int!
+  "Source of the rating. Defaults to MP for imports."
+  source: ClimbRatingSource = MP
 }
 
 enum ClimbRatingSource {

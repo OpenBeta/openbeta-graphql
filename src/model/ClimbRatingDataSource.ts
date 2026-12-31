@@ -10,11 +10,14 @@ import { getClimbRatingModel } from '../db/ClimbRatingSchema.js'
 import { getClimbModel } from '../db/ClimbSchema.js'
 import {
   ClimbRatingSource,
+  ClimbRatingSourceValues,
   ClimbRatingSummaryType,
   ClimbRatingType,
   QUALITY_INDEX_DEFAULT_AVERAGE,
   QUALITY_INDEX_MIN_VOTES
 } from '../db/ClimbRatingTypes.js'
+
+export const MAX_IMPORT_CLIMB_RATINGS = 500
 
 const badInput = (message: string): GraphQLError =>
   new GraphQLError(message, { extensions: { code: ApolloServerErrorCode.BAD_USER_INPUT } })
@@ -87,6 +90,52 @@ export default class ClimbRatingDataSource extends MongoDataSource<ClimbRatingTy
       throw new Error('Failed to save climb rating')
     }
     return doc as ClimbRatingType
+  }
+
+  /**
+   * Import or update multiple ratings for the authenticated user.
+   * All entries are validated first; duplicate climbIds are deduplicated with the
+   * last entry winning. Returns the number of unique ratings upserted.
+   */
+  async importClimbRatings (
+    userId: string,
+    entries: Array<{ climbId: string, rating: number, source?: ClimbRatingSource | null }>
+  ): Promise<number> {
+    if (!Array.isArray(entries)) throw badInput('Ratings must be a list')
+    if (entries.length === 0) return 0
+    if (entries.length > MAX_IMPORT_CLIMB_RATINGS) {
+      throw badInput(`At most ${MAX_IMPORT_CLIMB_RATINGS} ratings are allowed per import`)
+    }
+
+    const deduped = new Map<string, { climbUuid: MUUID, rating: number, source: ClimbRatingSource }>()
+    for (const entry of entries) {
+      if (entry == null) throw badInput('Invalid rating entry')
+      this.validateRating(entry.rating)
+      const source = entry.source ?? 'MP'
+      if (!ClimbRatingSourceValues.includes(source)) throw badInput('Invalid rating source')
+      const climbUuid = this.parseClimbId(entry.climbId)
+      deduped.set(climbUuid.toUUID().toString(), { climbUuid, rating: entry.rating, source })
+    }
+
+    const climbUuids = [...deduped.values()].map(entry => entry.climbUuid)
+    const existingClimbs = await this.climbModel.find(
+      { _id: { $in: climbUuids }, _deleting: { $eq: null } },
+      { _id: 1 }
+    ).lean()
+    const existingIds = new Set(existingClimbs.map(climb => climb._id.toUUID().toString()))
+    for (const id of deduped.keys()) {
+      if (!existingIds.has(id)) throw badInput('Climb not found')
+    }
+
+    const operations = [...deduped.values()].map(({ climbUuid, rating, source }) => ({
+      updateOne: {
+        filter: { userId, climbId: climbUuid },
+        update: { $set: { rating, source } },
+        upsert: true
+      }
+    }))
+    await this.ratingModel.bulkWrite(operations, { ordered: false })
+    return operations.length
   }
 
   /**

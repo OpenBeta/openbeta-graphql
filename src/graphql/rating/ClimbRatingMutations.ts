@@ -29,6 +29,17 @@ const ClimbRatingMutations = {
     await ratings.removeClimbRating(userId, normalizedId)
     const summaries = await ratings.getSummaries([normalizedId])
     return summaries.get(normalizedId) ?? null
+  },
+
+  importClimbRatings: async (
+    _,
+    { input }: { input: Array<{ climbId: string, rating: number, source?: ClimbRatingSource | null }> },
+    { dataSources, user }: ContextWithAuth
+  ) => {
+    const { ratings }: { ratings: ClimbRatingDataSource } = dataSources
+    if (user?.uuid == null) throw new Error('Missing user uuid')
+    const userId = user.uuid.toUUID().toString()
+    return await ratings.importClimbRatings(userId, input)
   }
 }
 
