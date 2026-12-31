@@ -15,6 +15,7 @@ import {
   AreaDocumnent,
   AreaEditableFieldsType,
   AreaType,
+  IndigenousName,
   OperationType,
   UpdateSortingOrderType
 } from '../db/AreaTypes.js'
@@ -36,6 +37,59 @@ const loadJson = createRequire(import.meta.url)
 const enJson = loadJson('i18n-iso-countries/langs/en.json')
 
 isoCountries.registerLocale(enJson)
+
+export const INDIGENOUS_NAME_LIMITS = {
+  maxEntries: 20,
+  name: 200,
+  language: 100,
+  nation: 100,
+  source: 500
+}
+
+const badIndigenousNameInput = (message: string): GraphQLError =>
+  new GraphQLError(message, { extensions: { code: ApolloServerErrorCode.BAD_USER_INPUT } })
+
+const normalizeIndigenousOptionalField = (value: string | null | undefined, field: string, maxLength: number): string | undefined => {
+  if (value == null) return undefined
+  const sanitized = sanitizeStrict(value).trim()
+  if (sanitized === '') return undefined
+  if (sanitized.length > maxLength) {
+    throw badIndigenousNameInput(`Indigenous name ${field} must be at most ${maxLength} characters`)
+  }
+  return sanitized
+}
+
+/**
+ * Validate and normalize an Indigenous names list for storage.
+ * Preserves exact Unicode orthography; whole-list replace semantics.
+ */
+export const normalizeIndigenousNames = (names: IndigenousName[] | null | undefined): IndigenousName[] => {
+  if (names == null) return []
+  if (!Array.isArray(names)) throw badIndigenousNameInput('Indigenous names must be a list')
+  if (names.length > INDIGENOUS_NAME_LIMITS.maxEntries) {
+    throw badIndigenousNameInput(`At most ${INDIGENOUS_NAME_LIMITS.maxEntries} Indigenous names are allowed`)
+  }
+  return names.map((entry, index) => {
+    if (entry == null || typeof entry.name !== 'string') {
+      throw badIndigenousNameInput(`Indigenous name at index ${index} must include a name`)
+    }
+    const name = sanitizeStrict(entry.name).trim()
+    if (name === '') {
+      throw badIndigenousNameInput(`Indigenous name at index ${index} must not be empty`)
+    }
+    if (name.length > INDIGENOUS_NAME_LIMITS.name) {
+      throw badIndigenousNameInput(`Indigenous name must be at most ${INDIGENOUS_NAME_LIMITS.name} characters`)
+    }
+    const normalized: IndigenousName = { name }
+    const language = normalizeIndigenousOptionalField(entry.language, 'language', INDIGENOUS_NAME_LIMITS.language)
+    const nation = normalizeIndigenousOptionalField(entry.nation, 'nation', INDIGENOUS_NAME_LIMITS.nation)
+    const source = normalizeIndigenousOptionalField(entry.source, 'source', INDIGENOUS_NAME_LIMITS.source)
+    if (language !== undefined) normalized.language = language
+    if (nation !== undefined) normalized.nation = nation
+    if (source !== undefined) normalized.source = source
+    return normalized
+  })
+}
 
 export interface AddAreaOptions {
   user: MUUID
@@ -447,6 +501,7 @@ export default class MutableAreaDataSource extends AreaDataSource {
         isBoulder,
         lat,
         lng,
+        indigenousNames,
         experimentalAuthor
       } = document
 
@@ -512,6 +567,10 @@ export default class MutableAreaDataSource extends AreaDataSource {
       if (areaLocation != null) {
         const sanitized = sanitizeStrict(areaLocation)
         area.set({ 'content.areaLocation': sanitized })
+      }
+      if (indigenousNames !== undefined) {
+        const normalized = normalizeIndigenousNames(indigenousNames)
+        area.set({ 'content.indigenousNames': normalized })
       }
 
       const latLngHasChanged = lat != null && lng != null
@@ -748,7 +807,8 @@ export const newAreaHelper = (areaName: string, parentAncestors: string, parentP
     totalClimbs: 0,
     content: {
       description: '',
-      areaLocation: ''
+      areaLocation: '',
+      indigenousNames: []
     }
   }
 }

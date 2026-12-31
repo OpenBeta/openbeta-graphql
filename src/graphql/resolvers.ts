@@ -8,7 +8,7 @@ import { gql } from 'graphql-tag'
 import { CommonResolvers, CommonTypeDef } from './common/index.js'
 import { HistoryFieldResolvers, HistoryQueries } from '../graphql/history/index.js'
 import { GQLContext, GQLFilter, QueryByIdType, Sort } from '../types'
-import { AreaType, CountByDisciplineType } from '../db/AreaTypes.js'
+import { AreaType, CountByDisciplineType, IAreaContent } from '../db/AreaTypes.js'
 import { ClimbGQLQueryType, ClimbType } from '../db/ClimbTypes.js'
 import { EntityMediaGQLQueryInput } from '../db/MediaObjectTypes.js'
 import AreaDataSource from '../model/AreaDataSource.js'
@@ -338,6 +338,10 @@ const resolvers = {
     },
 
     ...AreaRatingResolvers
+  },
+
+  AreaContent: {
+    indigenousNames: (node: IAreaContent) => node?.indigenousNames ?? []
   },
 
   CountByDisciplineType: {

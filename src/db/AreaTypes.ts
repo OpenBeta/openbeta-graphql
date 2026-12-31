@@ -165,6 +165,13 @@ export interface IAreaMetadata {
   polygon?: Polygon
 }
 
+export interface IndigenousName {
+  name: string
+  language?: string
+  nation?: string
+  source?: string
+}
+
 export interface IAreaContent {
   /** longform to mediumform description and location of this area.
    * Remembering that area descriptions can be the size of countries, or as precise as a single cliff/boulder,
@@ -175,6 +182,11 @@ export interface IAreaContent {
    */
   description?: string
   areaLocation?: string
+  /**
+   * Indigenous/traditional names for this area, displayed alongside the canonical areaName.
+   * Stored as a list to support multiple Nations/languages; exact UTF-8 orthography is preserved.
+   */
+  indigenousNames?: IndigenousName[]
 }
 
 /** Fields that may be directly modified by users.
@@ -192,6 +204,7 @@ export interface AreaEditableFieldsType {
   lat?: number
   lng?: number
   leftRightIndex?: number
+  indigenousNames?: IndigenousName[] | null
   experimentalAuthor?: ExperimentalAuthorType
 }
 

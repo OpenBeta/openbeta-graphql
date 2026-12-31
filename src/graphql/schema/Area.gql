@@ -215,6 +215,26 @@ type CountByGradeBand {
 type AreaContent {
   description: String
   areaLocation: String
+  """
+  Indigenous/traditional names for this area, displayed alongside the common areaName.
+  Stored as a list to support multiple Nations/languages; exact UTF-8 orthography is preserved.
+  Returns an empty list when no names have been recorded.
+  """
+  indigenousNames: [IndigenousName!]!
+}
+
+"""
+An Indigenous or traditional name for an area.
+"""
+type IndigenousName {
+  "The name in its exact orthography (UTF-8)."
+  name: String!
+  "Optional language name."
+  language: String
+  "Optional Nation, people, or community associated with the name."
+  nation: String
+  "Optional citation or source URL."
+  source: String
 }
 
 input Point {
