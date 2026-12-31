@@ -14,6 +14,7 @@ import ChangeLogDataSource from './model/ChangeLogDataSource.js'
 import MutableMediaDataSource from './model/MutableMediaDataSource.js'
 import MutableClimbDataSource from './model/MutableClimbDataSource.js'
 import TickDataSource from './model/TickDataSource.js'
+import ClimbRatingDataSource from './model/ClimbRatingDataSource.js'
 import permissions from './auth/permissions.js'
 import { createContext } from './auth/middleware.js'
 import { localDevBypassAuthContext } from './auth/local-dev/middleware.js'
@@ -37,6 +38,7 @@ export async function createServer (): Promise<{ app: express.Application, serve
     bulkImport: BulkImportDataSource.getInstance(),
     organizations: MutableOrgDS.getInstance(),
     ticks: TickDataSource.getInstance(),
+    ratings: ClimbRatingDataSource.getInstance(),
     history: ChangeLogDataSource.getInstance(),
     media: MutableMediaDataSource.getInstance(),
     users: UserDataSource.getInstance()

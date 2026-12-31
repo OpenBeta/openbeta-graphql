@@ -104,6 +104,12 @@ type Area {
   current storage capacity.
   """
   imageByteSum: Int!
+
+  """
+  Aggregate star-rating summary across all climbs in this area's subtree.
+  Null when no climb in the subtree has been rated yet.
+  """
+  rating: ClimbRatingSummary
 }
 
 """

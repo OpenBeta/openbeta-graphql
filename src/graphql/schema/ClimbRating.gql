@@ -1,0 +1,70 @@
+type Mutation {
+  """
+  Create or update the authenticated user's 1–4 star rating for a climb.
+  Ratings are per user per climb and are independent of ticks/ascents.
+  """
+  rateClimb(
+    "Climb UUID"
+    climbId: ID!
+    "Whole-star rating from 1 to 4 (Mountain Project scale)"
+    rating: Int!
+    "Source of the rating. Defaults to OB (native OpenBeta rating)."
+    source: ClimbRatingSource = OB
+  ): ClimbRatingSummary
+
+  """
+  Remove the authenticated user's own rating for a climb.
+  Returns the updated rating summary, or null if no ratings remain.
+  """
+  removeClimbRating(
+    "Climb UUID"
+    climbId: ID!
+  ): ClimbRatingSummary
+
+  """
+  Import or update multiple ratings for the authenticated user in one batch.
+  Intended for server-side importers (for example Mountain Project `Your Stars`).
+  All entries are validated before any write; duplicate climbIds are deduplicated
+  with the last entry winning. Returns the number of unique ratings upserted.
+  """
+  importClimbRatings(
+    "Rating entries (maximum 500 per request)"
+    input: [ClimbRatingInput!]!
+  ): Int!
+}
+
+"""
+One rating entry for batch import.
+"""
+input ClimbRatingInput {
+  "Climb UUID"
+  climbId: ID!
+  "Whole-star rating from 1 to 4 (Mountain Project scale)"
+  rating: Int!
+  "Source of the rating. Defaults to MP for imports."
+  source: ClimbRatingSource = MP
+}
+
+enum ClimbRatingSource {
+  "Native OpenBeta rating"
+  OB
+  "Imported from Mountain Project (Your Stars)"
+  MP
+}
+
+"""
+Aggregate star-rating summary for a climb or an area's descendant climbs.
+"""
+type ClimbRatingSummary {
+  """
+  Average star rating rounded to the nearest 0.5 (for example 3.5).
+  """
+  average: Float!
+  "Number of distinct users who rated the climb(s)."
+  count: Int!
+  """
+  Bayesian-weighted quality index used for ranking/sorting:
+  (sum + 5 * globalAverage) / (count + 5).
+  """
+  qualityIndex: Float!
+}

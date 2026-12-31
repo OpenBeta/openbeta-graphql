@@ -4,6 +4,7 @@ import type { MUUID } from 'uuid-mongodb'
 
 import type { AreaType } from '../db/AreaTypes.js'
 import type { ClimbGQLQueryType, ClimbType } from '../db/ClimbTypes.js'
+import type { ClimbRatingSummaryType } from '../db/ClimbRatingTypes.js'
 import type { MediaObject } from '../db/MediaObjectTypes.js'
 import type { OrganizationType } from '../db/OrganizationTypes.js'
 import type { DataSourcesType } from '../types.js'
@@ -81,6 +82,7 @@ export interface RequestLoaders {
   areasByUuid: RequestBatcher<string, AreaType>
   climbsById: RequestBatcher<string, ClimbType>
   climbsWithParentById: RequestBatcher<string, ClimbGQLQueryType>
+  climbRatings: RequestBatcher<string, ClimbRatingSummaryType>
   imageByteSumByAncestors: RequestBatcher<string, number>
   mediaByAreaId: RequestBatcher<string, MediaObject[]>
   organizationsByArea: AreaOrganizationsLoader
@@ -110,6 +112,10 @@ export const createRequestLoaders = (dataSources: DataSourcesType): RequestLoade
       const climbs = await dataSources.areas.findClimbsWithParentByUuids(climbIds.map(id => muid.from(id)))
       return new Map(climbs.map(climb => [uuidToString(climb._id), climb]))
     }),
+
+    climbRatings: new RequestBatcher<string, ClimbRatingSummaryType>(async (climbIds) =>
+      await dataSources.ratings.getSummaries(climbIds)
+    ),
 
     imageByteSumByAncestors: new RequestBatcher<string, number>(async (ancestorPaths) =>
       await dataSources.areas.computeImageByteSums(ancestorPaths)

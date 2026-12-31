@@ -4,6 +4,7 @@ import { MUUID } from 'uuid-mongodb'
 import { AreaType } from './db/AreaTypes.js'
 import type MutableAreaDataSource from './model/MutableAreaDataSource.js'
 import type TickDataSource from './model/TickDataSource.js'
+import type ClimbRatingDataSource from './model/ClimbRatingDataSource.js'
 import type HistoryDataSouce from './model/ChangeLogDataSource.js'
 import type MutableMediaDataSource from './model/MutableMediaDataSource.js'
 import MutableClimbDataSource from './model/MutableClimbDataSource.js'
@@ -96,6 +97,7 @@ export interface DataSourcesType {
   bulkImport: BulkImportDataSource
   organizations: MutableOrganizationDataSource
   ticks: TickDataSource
+  ratings: ClimbRatingDataSource
   history: HistoryDataSouce
   media: MutableMediaDataSource
   climbs: MutableClimbDataSource
@@ -105,6 +107,7 @@ export interface DataSourcesType {
 export interface GQLContext {
   dataSources: DataSourcesType
   loaders?: RequestLoaders
+  user?: AuthUserType
 }
 
 export interface ContextWithAuth extends GQLContext {

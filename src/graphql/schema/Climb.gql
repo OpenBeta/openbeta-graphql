@@ -76,6 +76,18 @@ type Climb {
 
   "User ticks of this climb"
   ticks: [TickType]
+
+  """
+  Aggregate star-rating summary for this climb.
+  Null when no user has rated the climb yet.
+  """
+  rating: ClimbRatingSummary
+
+  """
+  The authenticated user's own 1–4 star rating for this climb, if any.
+  Null when unauthenticated or when the user has not rated this climb.
+  """
+  myRating: Int
 }
 
 """

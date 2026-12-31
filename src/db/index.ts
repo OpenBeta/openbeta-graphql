@@ -8,6 +8,7 @@ import { getClimbModel } from './ClimbSchema.js'
 import { getMediaObjectModel } from './MediaObjectSchema.js'
 import { getOrganizationModel } from './OrganizationSchema.js'
 import { getTickModel } from './TickSchema.js'
+import { getClimbRatingModel } from './ClimbRatingSchema.js'
 import { getXMediaModel } from './XMediaSchema.js'
 import { getPostModel } from './PostSchema.js'
 import { getChangeLogModel } from './ChangeLogSchema.js'
@@ -77,6 +78,7 @@ export const createIndexes = async (): Promise<void> => {
   await getAreaModel().createIndexes()
   await getOrganizationModel().createIndexes()
   await getTickModel().createIndexes()
+  await getClimbRatingModel().createIndexes()
   await getXMediaModel().createIndexes()
   await getPostModel().createIndexes()
   await getMediaObjectModel().createIndexes()
@@ -102,6 +104,7 @@ export {
   getOrganizationModel,
   getAreaModel,
   getTickModel,
+  getClimbRatingModel,
   getClimbModel,
   getChangeLogModel,
   getXMediaModel,
