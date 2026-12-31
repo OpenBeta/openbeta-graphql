@@ -121,6 +121,91 @@ mutation DeleteOrganization($input: DeleteOrganizationInput!) {
 
 On success the mutation returns the soft-deleted organization. The organization is hidden immediately from `organization`, `organizations`, and `Area.organizations`; MongoDB TTL cleanup removes the document later. Deleting an organization that does not exist (or was already deleted) returns `Organization delete error. Reason: Organization not found.` Deletions are recorded in the organization change history.
 
+## Photo descriptions
+
+`MediaWithTags.description: String` is a plain-text description written for the photo. Select it in any media query, for example:
+
+```graphql
+query PhotoDescription($id: ID!) {
+  media(input: { id: $id }) {
+    id
+    mediaUrl
+    description
+  }
+}
+```
+
+It is `null` when the photo has no description, including photos uploaded before descriptions were added. The server removes HTML tags and trims surrounding whitespace from descriptions when storing them. If nothing remains, no description is stored.
+
+### Setting a description when adding a photo
+
+`addMediaObjects(input: [NewMediaObjectInput])` accepts an optional `NewMediaObjectInput.description: String` for each uploaded photo. The caller must be the user identified by `userUuid`.
+
+```graphql
+mutation AddPhotoWithDescription($input: [NewMediaObjectInput]) {
+  addMediaObjects(input: $input) {
+    id
+    description
+  }
+}
+```
+
+Variables:
+
+```json
+{
+  "input": [
+    {
+      "userUuid": "a0ca9ebb-aa3b-4bb0-8ddd-7c8b2ed228a5",
+      "mediaUrl": "/u/a0ca9ebb-aa3b-4bb0-8ddd-7c8b2ed228a5/smith-rock.jpg",
+      "description": "View of Monkey Face from the trail"
+    }
+  ]
+}
+```
+
+Set `mediaUrl` to the uploaded file's path, which must start with `/u/<userUuid>/`; the server reads the image metadata from that file.
+
+### Editing or clearing a description
+
+`updateMediaObject(input: MediaUpdateInput!): MediaWithTags!` adds, changes or clears the description of an existing photo and returns the media object.
+
+| Input field | Type | Meaning |
+| --- | --- | --- |
+| `mediaId` | `ID!` | The photo's `MediaWithTags.id`. |
+| `description` | `String` | Omit to keep the current description. Send `null` or an empty string to clear it. A value that is empty after removing HTML tags and trimming whitespace also clears it. |
+
+Only the photo owner or a user with the `user_admin` role can call this mutation, the same permission rule as tagging and deleting photos.
+
+Set or change a description:
+
+```graphql
+mutation SetPhotoDescription {
+  updateMediaObject(input: {
+    mediaId: "64b7f0c2a1b2c3d4e5f60718"
+    description: "Monkey Face at sunset"
+  }) {
+    id
+    description
+  }
+}
+```
+
+Clear a description:
+
+```graphql
+mutation ClearPhotoDescription {
+  updateMediaObject(input: { mediaId: "64b7f0c2a1b2c3d4e5f60718", description: null }) {
+    id
+    description
+  }
+}
+```
+
+If the photo does not exist, an update with a `description` value returns a `BAD_USER_INPUT` error (`Media Id not found ...`).
+
+Editing or clearing a description does not change the photo's stored `updatedAt`, so the media feed ordering is unaffected.
+
 ## Hierarchy change history
 
 Renaming an area updates `pathTokens` on that area and all of its descendant areas. Descendant `pathTokens` updates are derived from the rename and are not recorded as separate full-document change-history entries; the change set records the directly edited area. Descendant queries and exports still reflect the updated path names.
