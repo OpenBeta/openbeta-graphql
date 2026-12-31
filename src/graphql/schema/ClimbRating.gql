@@ -1,12 +1,12 @@
 type Mutation {
   """
-  Create or update the authenticated user's 1–5 star rating for a climb.
+  Create or update the authenticated user's 1–4 star rating for a climb.
   Ratings are per user per climb and are independent of ticks/ascents.
   """
   rateClimb(
     "Climb UUID"
     climbId: ID!
-    "Whole-star rating from 1 to 5"
+    "Whole-star rating from 1 to 4 (Mountain Project scale)"
     rating: Int!
     "Source of the rating. Defaults to OB (native OpenBeta rating)."
     source: ClimbRatingSource = OB

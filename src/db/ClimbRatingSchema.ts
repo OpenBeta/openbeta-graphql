@@ -15,10 +15,10 @@ export const ClimbRatingSchema = new Schema<ClimbRatingType>({
     type: Schema.Types.Number,
     required: true,
     min: 1,
-    max: 5,
+    max: 4,
     validate: {
       validator: Number.isInteger,
-      message: 'Rating must be an integer between 1 and 5'
+      message: 'Rating must be an integer between 1 and 4'
     }
   },
   source: {

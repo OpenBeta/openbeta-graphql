@@ -184,7 +184,7 @@ describe('climb star ratings', () => {
     const rateRes = await request(app).post('/').send({
       query: RATE_CLIMB,
       operationName: 'RateClimb',
-      variables: { climbId: climbOne, rating: 5 }
+      variables: { climbId: climbOne, rating: 4 }
     })
     expect(rateRes.statusCode).toBe(401)
     expect(rateRes.body.errors[0].extensions.code).toBe('FORBIDDEN')
@@ -199,10 +199,10 @@ describe('climb star ratings', () => {
   })
 
   it('stores one rating per user per climb and updates replace it', async () => {
-    const created = await rate(climbOne, 5)
+    const created = await rate(climbOne, 4)
     expect(created.statusCode).toBe(200)
     expect(created.body.errors).toBeUndefined()
-    expect(created.body.data.rateClimb).toEqual({ average: 5, count: 1, qualityIndex: 5 })
+    expect(created.body.data.rateClimb).toEqual({ average: 4, count: 1, qualityIndex: 4 })
 
     const updated = await rate(climbOne, 3)
     expect(updated.body.data.rateClimb).toEqual({ average: 3, count: 1, qualityIndex: 3 })
@@ -214,46 +214,47 @@ describe('climb star ratings', () => {
   })
 
   it('rounds averages to the nearest 0.5 and computes the Bayesian quality index', async () => {
-    // All ratings: 5 + 4 + 4 = 13 across 3 ratings => global average C = 13/3
-    await rate(climbOne, 5, userA)
-    await rate(climbOne, 4, userB)
-    await rate(climbOne, 4, userC)
+    // All ratings: 4 + 3 + 3 = 10 across 3 ratings => global average C = 10/3
+    await rate(climbOne, 4, userA)
+    await rate(climbOne, 3, userB)
+    await rate(climbOne, 3, userC)
 
     const climb = await getClimb(climbOne)
     expect(climb.rating.count).toBe(3)
-    expect(climb.rating.average).toBe(4.5)
-    // (13 + 5 * (13/3)) / (3 + 5) = 13/3
-    expect(climb.rating.qualityIndex).toBeCloseTo(13 / 3, 8)
+    // 10/3 = 3.333… rounds to the nearest half: 3.5
+    expect(climb.rating.average).toBe(3.5)
+    // (10 + 5 * (10/3)) / (3 + 5) = 10/3
+    expect(climb.rating.qualityIndex).toBeCloseTo(10 / 3, 8)
   })
 
   it('uses the global average as prior across multiple climbs', async () => {
-    // Climb one: 5 + 4 = 9/2; Climb two: 3/1 => global C = 12/3 = 4
-    await rate(climbOne, 5, userA)
-    await rate(climbOne, 4, userB)
-    await rate(climbTwo, 3, userA)
+    // Climb one: 4 + 3 = 7/2; Climb two: 2/1 => global C = 9/3 = 3
+    await rate(climbOne, 4, userA)
+    await rate(climbOne, 3, userB)
+    await rate(climbTwo, 2, userA)
 
     const one = await getClimb(climbOne)
     expect(one.rating).toEqual({
-      average: 4.5,
+      average: 3.5,
       count: 2,
-      qualityIndex: 29 / 7
+      qualityIndex: 22 / 7
     })
     const two = await getClimb(climbTwo)
-    expect(two.rating.average).toBe(3)
+    expect(two.rating.average).toBe(2)
     expect(two.rating.count).toBe(1)
-    expect(two.rating.qualityIndex).toBeCloseTo(23 / 6, 8)
+    expect(two.rating.qualityIndex).toBeCloseTo(17 / 6, 8)
   })
 
   it('returns the caller own rating separately and null for anonymous or unrated users', async () => {
-    await rate(climbOne, 5, userA)
+    await rate(climbOne, 4, userA)
 
     const asA = await getClimb(climbOne, userA)
-    expect(asA.myRating).toBe(5)
-    expect(asA.rating.average).toBe(5)
+    expect(asA.myRating).toBe(4)
+    expect(asA.rating.average).toBe(4)
 
     const asB = await getClimb(climbOne, userB)
     expect(asB.myRating).toBeNull()
-    expect(asB.rating.average).toBe(5)
+    expect(asB.rating.average).toBe(4)
 
     const anonymous = await request(app).post('/').send({
       query: CLIMB_RATING_QUERY,
@@ -263,23 +264,23 @@ describe('climb star ratings', () => {
     expect(anonymous.statusCode).toBe(200)
     expect(anonymous.body.errors).toBeUndefined()
     expect(anonymous.body.data.climb.myRating).toBeNull()
-    expect(anonymous.body.data.climb.rating.average).toBe(5)
+    expect(anonymous.body.data.climb.rating.average).toBe(4)
   })
 
   it('removes only the caller rating and returns the updated summary', async () => {
-    await rate(climbOne, 5, userA)
-    await rate(climbOne, 4, userB)
+    await rate(climbOne, 4, userA)
+    await rate(climbOne, 3, userB)
 
     const removed = await remove(climbOne, userA)
     expect(removed.statusCode).toBe(200)
     expect(removed.body.errors).toBeUndefined()
-    expect(removed.body.data.removeClimbRating.average).toBe(4)
+    expect(removed.body.data.removeClimbRating.average).toBe(3)
     expect(removed.body.data.removeClimbRating.count).toBe(1)
 
     const asA = await getClimb(climbOne, userA)
     expect(asA.myRating).toBeNull()
     const asB = await getClimb(climbOne, userB)
-    expect(asB.myRating).toBe(4)
+    expect(asB.myRating).toBe(3)
     expect(asB.rating.count).toBe(1)
 
     const lastRemoved = await remove(climbOne, userB)
@@ -288,21 +289,31 @@ describe('climb star ratings', () => {
   })
 
   it('rejects invalid ratings, climb IDs, and nonexistent climbs with BAD_USER_INPUT', async () => {
-    for (const invalidRating of [0, 6, -1]) {
+    for (const invalidRating of [0, 5, -1]) {
       const res = await rate(climbOne, invalidRating)
       expect(res.statusCode).toBe(200)
       expect(res.body.errors[0].extensions.code).toBe('BAD_USER_INPUT')
     }
 
-    const badId = await rate('not-a-uuid', 5)
+    const badId = await rate('not-a-uuid', 4)
     expect(badId.body.errors[0].extensions.code).toBe('BAD_USER_INPUT')
 
-    const missingClimb = await rate(muuidToString(muuid.mode('relaxed').v4()), 5)
+    const missingClimb = await rate(muuidToString(muuid.mode('relaxed').v4()), 4)
     expect(missingClimb.body.errors[0].extensions.code).toBe('BAD_USER_INPUT')
     expect(missingClimb.body.errors[0].message).toBe('Climb not found')
 
     const badRemove = await remove('not-a-uuid')
     expect(badRemove.body.errors[0].extensions.code).toBe('BAD_USER_INPUT')
+  })
+
+  it('accepts both ends of the 1–4 rating scale', async () => {
+    const low = await rate(climbOne, 1)
+    expect(low.body.errors).toBeUndefined()
+    expect(low.body.data.rateClimb.average).toBe(1)
+
+    const high = await rate(climbOne, 4)
+    expect(high.body.errors).toBeUndefined()
+    expect(high.body.data.rateClimb.average).toBe(4)
   })
 
   it('records the rating source for MP imports and defaults native ratings to OB', async () => {
@@ -312,31 +323,31 @@ describe('climb star ratings', () => {
     const importedDoc = await getClimbRatingModel().findOne({}).lean()
     expect(importedDoc?.source).toBe('MP')
 
-    await rate(climbOne, 5, userA)
+    await rate(climbOne, 2, userA)
     const nativeDoc = await getClimbRatingModel().findOne({}).lean()
     expect(nativeDoc?.source).toBe('OB')
   })
 
   it('aggregates ratings across an area subtree and returns null for unrated areas', async () => {
-    await rate(climbOne, 5, userA)
-    await rate(climbTwo, 4, userB)
-    await rate(climbThree, 3, userC)
+    await rate(climbOne, 4, userA)
+    await rate(climbTwo, 3, userB)
+    await rate(climbThree, 2, userC)
 
-    // Global C = 12/3 = 4
+    // Global C = 9/3 = 3
     const cragOneData = await getArea(muuidToString(cragOne.metadata.area_id))
-    expect(cragOneData.rating.average).toBe(4.5)
+    expect(cragOneData.rating.average).toBe(3.5)
     expect(cragOneData.rating.count).toBe(2)
-    expect(cragOneData.rating.qualityIndex).toBeCloseTo(29 / 7, 8)
+    expect(cragOneData.rating.qualityIndex).toBeCloseTo(22 / 7, 8)
 
     const cragTwoData = await getArea(muuidToString(cragTwo.metadata.area_id))
-    expect(cragTwoData.rating.average).toBe(3)
+    expect(cragTwoData.rating.average).toBe(2)
     expect(cragTwoData.rating.count).toBe(1)
-    expect(cragTwoData.rating.qualityIndex).toBeCloseTo(23 / 6, 8)
+    expect(cragTwoData.rating.qualityIndex).toBeCloseTo(17 / 6, 8)
 
     const stateData = await getArea(muuidToString(state.metadata.area_id))
-    expect(stateData.rating.average).toBe(4)
+    expect(stateData.rating.average).toBe(3)
     expect(stateData.rating.count).toBe(3)
-    expect(stateData.rating.qualityIndex).toBe(4)
+    expect(stateData.rating.qualityIndex).toBe(3)
 
     const countryData = await getArea(muuidToString(usa.metadata.area_id))
     expect(countryData.rating.count).toBe(3)
@@ -346,8 +357,8 @@ describe('climb star ratings', () => {
   })
 
   it('deletes ratings when their climb is deleted', async () => {
-    await rate(climbOne, 5, userA)
-    await rate(climbTwo, 4, userB)
+    await rate(climbOne, 4, userA)
+    await rate(climbTwo, 3, userB)
     expect(await getClimbRatingModel().countDocuments({})).toBe(2)
 
     const deleted = await climbs.deleteClimbs(user, cragOne.metadata.area_id, [muuid.from(climbOne)])

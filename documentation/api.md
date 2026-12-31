@@ -210,13 +210,15 @@ Editing or clearing a description does not change the photo's stored `updatedAt`
 
 Climb ratings are stored **per user per climb**: each authenticated user has at most one rating for a climb, independent of ticks/ascents. Updating a rating replaces the existing value; deleting or re-importing ticks does not remove ratings. Users can rate without ticking, and only their own rating can be removed.
 
+Ratings use a **whole-star 1–4 scale** (matching Mountain Project's voting scale). Averages are rounded to the nearest `0.5` so clients can display up to 4 stars with half stars.
+
 - `Climb.rating: ClimbRatingSummary` — aggregate summary for the climb, or `null` when no one has rated it.
-- `Climb.myRating: Int` — the authenticated caller's own 1–5 rating, or `null` if unauthenticated or unrated.
+- `Climb.myRating: Int` — the authenticated caller's own 1–4 rating, or `null` if unauthenticated or unrated.
 - `Area.rating: ClimbRatingSummary` — aggregate summary across all climbs in the area's subtree, or `null` if none are rated.
 - `ClimbRatingSummary` fields:
   - `count` — number of distinct users who rated the climb(s).
-  - `average` — simple average rounded to the nearest `0.5` for display.
-  - `qualityIndex` — Bayesian-weighted ranking score `(sum + 5 * C) / (count + 5)`, where `C` is the global average rating across all stored ratings (fallback `3.0` when there are no ratings). Area summaries use the same formula over summed descendant ratings/counts.
+  - `average` — simple average of the 1–4 ratings, rounded to the nearest `0.5` for display (for example `3.5`).
+  - `qualityIndex` — Bayesian-weighted ranking score `(sum + 5 * C) / (count + 5)`, where `C` is the global average rating across all stored ratings (fallback `2.5`, the midpoint of the 1–4 scale, when there are no ratings). Area summaries use the same formula over summed descendant ratings/counts.
 
 Mutations require authentication:
 
@@ -238,10 +240,10 @@ mutation RemoveClimbRating($climbId: ID!) {
 }
 ```
 
-- `rateClimb(climbId, rating, source = OB)` upserts the caller's rating. `rating` must be an integer from 1 to 5; `source` is `OB` (native OpenBeta rating) or `MP` (imported from Mountain Project `Your Stars`). Invalid input, missing climbs, and invalid climb IDs return `BAD_USER_INPUT`.
+- `rateClimb(climbId, rating, source = OB)` upserts the caller's rating. `rating` must be an integer from 1 to 4; `source` is `OB` (native OpenBeta rating) or `MP` (imported from Mountain Project `Your Stars`). Invalid input, missing climbs, and invalid climb IDs return `BAD_USER_INPUT`.
 - `removeClimbRating(climbId)` removes only the caller's rating and returns the updated summary (or `null` when no ratings remain).
 
-Mountain Project import policy: map `Your Stars` to the importing user's single per-climb rating with `source: MP`; ignore blank, zero, or out-of-range values and do not erase an existing rating when MP has no stars. Do not mix MP `Avg Stars` into OpenBeta averages or quality index because the CSV does not include vote counts. Ratings are removed when their climb is deleted.
+Mountain Project import policy: map `Your Stars` whole-star values (1–4, the same scale as OpenBeta ratings) 1:1 to the importing user's single per-climb rating with `source: MP`; ignore blank, zero, or out-of-range values and do not erase an existing rating when MP has no stars. Do not mix MP `Avg Stars` into OpenBeta averages or quality index because the CSV does not include vote counts. Ratings are removed when their climb is deleted.
 
 ## Hierarchy change history
 

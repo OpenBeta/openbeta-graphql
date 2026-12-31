@@ -84,7 +84,7 @@ type Climb {
   rating: ClimbRatingSummary
 
   """
-  The authenticated user's own 1–5 star rating for this climb, if any.
+  The authenticated user's own 1–4 star rating for this climb, if any.
   Null when unauthenticated or when the user has not rated this climb.
   """
   myRating: Int

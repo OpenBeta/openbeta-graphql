@@ -52,8 +52,8 @@ export default class ClimbRatingDataSource extends MongoDataSource<ClimbRatingTy
   }
 
   private validateRating (rating: number): void {
-    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
-      throw badInput('Rating must be an integer between 1 and 5')
+    if (!Number.isInteger(rating) || rating < 1 || rating > 4) {
+      throw badInput('Rating must be an integer between 1 and 4')
     }
   }
 
