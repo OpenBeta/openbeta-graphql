@@ -206,6 +206,43 @@ If the photo does not exist, an update with a `description` value returns a `BAD
 
 Editing or clearing a description does not change the photo's stored `updatedAt`, so the media feed ordering is unaffected.
 
+## Climb star ratings
+
+Climb ratings are stored **per user per climb**: each authenticated user has at most one rating for a climb, independent of ticks/ascents. Updating a rating replaces the existing value; deleting or re-importing ticks does not remove ratings. Users can rate without ticking, and only their own rating can be removed.
+
+- `Climb.rating: ClimbRatingSummary` — aggregate summary for the climb, or `null` when no one has rated it.
+- `Climb.myRating: Int` — the authenticated caller's own 1–5 rating, or `null` if unauthenticated or unrated.
+- `Area.rating: ClimbRatingSummary` — aggregate summary across all climbs in the area's subtree, or `null` if none are rated.
+- `ClimbRatingSummary` fields:
+  - `count` — number of distinct users who rated the climb(s).
+  - `average` — simple average rounded to the nearest `0.5` for display.
+  - `qualityIndex` — Bayesian-weighted ranking score `(sum + 5 * C) / (count + 5)`, where `C` is the global average rating across all stored ratings (fallback `3.0` when there are no ratings). Area summaries use the same formula over summed descendant ratings/counts.
+
+Mutations require authentication:
+
+```graphql
+mutation RateClimb($climbId: ID!, $rating: Int!) {
+  rateClimb(climbId: $climbId, rating: $rating) {
+    average
+    count
+    qualityIndex
+  }
+}
+
+mutation RemoveClimbRating($climbId: ID!) {
+  removeClimbRating(climbId: $climbId) {
+    average
+    count
+    qualityIndex
+  }
+}
+```
+
+- `rateClimb(climbId, rating, source = OB)` upserts the caller's rating. `rating` must be an integer from 1 to 5; `source` is `OB` (native OpenBeta rating) or `MP` (imported from Mountain Project `Your Stars`). Invalid input, missing climbs, and invalid climb IDs return `BAD_USER_INPUT`.
+- `removeClimbRating(climbId)` removes only the caller's rating and returns the updated summary (or `null` when no ratings remain).
+
+Mountain Project import policy: map `Your Stars` to the importing user's single per-climb rating with `source: MP`; ignore blank, zero, or out-of-range values and do not erase an existing rating when MP has no stars. Do not mix MP `Avg Stars` into OpenBeta averages or quality index because the CSV does not include vote counts. Ratings are removed when their climb is deleted.
+
 ## Hierarchy change history
 
 Renaming an area updates `pathTokens` on that area and all of its descendant areas. Descendant `pathTokens` updates are derived from the rename and are not recorded as separate full-document change-history entries; the change set records the directly edited area. Descendant queries and exports still reflect the updated path names.

@@ -14,6 +14,10 @@ export const isUserAdmin = rule()(async (parent, args, ctx, info) => {
   return _hasUserUuid(ctx) && ctx.user.roles.includes('user_admin')
 })
 
+export const isAuthenticated = rule()(async (parent, args, ctx, info) => {
+  return _hasUserUuid(ctx)
+})
+
 /**
  * True when JWT payload 'uuid' is the same as `input.userUuid`.
  *

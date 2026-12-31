@@ -9,6 +9,7 @@ import { getAreaModel } from '../db/AreaSchema.js'
 import { AreaDocumnent } from '../db/AreaTypes.js'
 import { ChangeRecordMetadataType } from '../db/ChangeLogType.js'
 import { getClimbModel } from '../db/ClimbSchema.js'
+import { getClimbRatingModel } from '../db/ClimbRatingSchema.js'
 import { ClimbChangeDocType, ClimbChangeInputType, ClimbEditOperationType, ClimbType, IPitch } from '../db/ClimbTypes.js'
 import { aggregateCragStats } from '../db/utils/Aggregate.js'
 import { isLatitude, isLongitude } from '../geo-utils.js'
@@ -400,6 +401,11 @@ export default class MutableClimbDataSource extends ClimbDataSource {
             session
           }).lean()
         ret = rs.modifiedCount
+        // Ratings are independent of ticks, but should not outlive deleted climbs
+        await getClimbRatingModel().deleteMany(
+          { climbId: { $in: idList } },
+          { session }
+        )
         await updateStats(parentId, session, _change)
       })
     return ret

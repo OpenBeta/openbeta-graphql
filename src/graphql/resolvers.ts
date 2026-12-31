@@ -17,6 +17,7 @@ import { AreaMutations, AreaQueries } from './area/index.js'
 import { ClimbMutations } from './climb/index.js'
 import { OrganizationMutations, OrganizationQueries } from './organization/index.js'
 import { TickMutations, TickQueries, TickResolvers } from './tick/index.js'
+import { ClimbRatingMutations, ClimbRatingResolvers, AreaRatingResolvers } from './rating/index.js'
 import { TagQueries } from './tag/index.js'
 import { UserMutations, UserQueries, UserResolvers } from './user/index.js'
 import { getAuthorMetadataFromBaseNode } from '../db/utils/index.js'
@@ -35,6 +36,7 @@ function loadSchema (file: string): DocumentNode {
 /** Load in the type definitions in the schema directory */
 const TickTypeDef = loadSchema('Tick.gql')
 const ClimbTypeDef = loadSchema('Climb.gql')
+const ClimbRatingTypeDef = loadSchema('ClimbRating.gql')
 const AreaTypeDef = loadSchema('Area.gql')
 const OrganizationTypeDef = loadSchema('Organization.gql')
 const MediaTypeDef = loadSchema('Media.gql')
@@ -52,6 +54,7 @@ const resolvers = {
     ...ClimbMutations,
     ...OrganizationMutations,
     ...TickMutations,
+    ...ClimbRatingMutations,
     ...UserMutations
   },
   Query: {
@@ -207,7 +210,9 @@ const resolvers = {
     ticks: async (node: ClimbGQLQueryType, _: any, { dataSources }: GQLContext) => {
       const { ticks } = dataSources
       return await ticks.ticksByUserIdAndClimb(node._id.toUUID().toString())
-    }
+    },
+
+    ...ClimbRatingResolvers
 
   },
 
@@ -330,7 +335,9 @@ const resolvers = {
         excludedAreaIds: { excludes: [node.metadata.area_id] }
       })
       return await associatedOrgsCursor.toArray()
-    }
+    },
+
+    ...AreaRatingResolvers
   },
 
   CountByDisciplineType: {
@@ -350,6 +357,7 @@ export const graphqlSchema = makeExecutableSchema({
   typeDefs: [
     CommonTypeDef,
     ClimbTypeDef,
+    ClimbRatingTypeDef,
     AreaTypeDef,
     OrganizationTypeDef,
     MediaTypeDef,
