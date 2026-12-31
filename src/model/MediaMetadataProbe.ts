@@ -2,7 +2,8 @@ import { ApolloServerErrorCode } from '@apollo/server/errors'
 import { GraphQLError } from 'graphql'
 import sharp from 'sharp'
 
-import { ImageFormatType, MediaObject } from '../db/MediaObjectTypes.js'
+import { MediaObject } from '../db/MediaObjectTypes.js'
+import { toImageFormat } from './ImageFormat.js'
 
 export type MediaMetadata = Pick<MediaObject, 'width' | 'height' | 'format' | 'size'>
 
@@ -17,10 +18,6 @@ export const MAX_MEDIA_FILE_BYTES = 30 * 1024 * 1024
 
 const MEDIA_BASE_URL = process.env.MEDIA_BASE_URL ?? 'https://media.openbeta.io'
 const DOWNLOAD_TIMEOUT_MS = 15_000
-const SUPPORTED_FORMATS: string[] = ['avif', 'jpeg', 'png', 'webp'] satisfies ImageFormatType[]
-
-const isSupportedFormat = (format: string | undefined): format is ImageFormatType =>
-  format != null && SUPPORTED_FORMATS.includes(format)
 
 export const badUserInput = (message: string): GraphQLError => new GraphQLError(message, {
   extensions: {
@@ -79,11 +76,9 @@ export const storageMediaMetadataProbe: MediaMetadataProbe = {
     const bytes = await download(mediaUrl)
     const { width, height, format, compression } = await sharp(bytes).metadata()
       .catch(() => { throw badUserInput(`Unreadable media file: ${mediaUrl}`) })
-    const detectedFormat = format === 'heif'
-      ? (compression === 'av1' ? 'avif' : undefined)
-      : format
+    const detectedFormat = toImageFormat(format, compression)
 
-    if (width == null || height == null || !isSupportedFormat(detectedFormat)) {
+    if (width == null || height == null || detectedFormat == null) {
       throw badUserInput(`Unsupported media file: ${mediaUrl}`)
     }
 

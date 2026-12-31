@@ -1,5 +1,6 @@
 import { jest } from '@jest/globals'
 import sharp from 'sharp'
+import type { Sharp } from 'sharp'
 
 import { MAX_MEDIA_FILE_BYTES, storageMediaMetadataProbe } from '../MediaMetadataProbe.js'
 
@@ -14,7 +15,7 @@ describe('storageMediaMetadataProbe', () => {
     fetchSpy.mockRestore()
   })
 
-  const image = (): sharp.Sharp => sharp({
+  const image = (): Sharp => sharp({
     create: {
       width: 4,
       height: 3,

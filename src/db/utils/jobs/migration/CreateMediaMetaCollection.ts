@@ -7,6 +7,7 @@ import { connectDB, gracefulExit } from '../../../index.js'
 import { logger } from '../../../../logger.js'
 import { MediaObject } from '../../../MediaObjectTypes.js'
 import { getMediaObjectModel } from '../../../MediaObjectSchema.js'
+import { toImageFormat } from '../../../../model/ImageFormat.js'
 import { getFileInfo } from './SirvClient.js'
 
 const LOCAL_MEDIA_DIR = process.env.LOCAL_MEDIA_DIR
@@ -31,10 +32,11 @@ const onConnected = async (): Promise<void> => {
   let list: any[] = []
   let count = 0
   for (const image of images) {
-    const { width, height, format } = await sharp(image.fullpath()).metadata()
+    const { width, height, format, compression } = await sharp(image.fullpath()).metadata()
     if (width == null || height == null || image.size == null) continue
-    if ((format !== 'avif' && format !== 'jpeg' && format !== 'png' && format !== 'webp')) {
-      logger.warn({ format, file: image.name }, 'Unexpected media format')
+    const detectedFormat = toImageFormat(format, compression)
+    if (detectedFormat == null) {
+      logger.warn({ format, compression, file: image.name }, 'Unexpected media format')
       continue
     }
 
@@ -52,7 +54,7 @@ const onConnected = async (): Promise<void> => {
       size: image.size,
       width,
       height,
-      format,
+      format: detectedFormat,
       entityTags: [],
       createdAt: btime
     }
