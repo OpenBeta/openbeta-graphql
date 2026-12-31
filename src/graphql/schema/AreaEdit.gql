@@ -48,6 +48,10 @@ input AreaInput {
   isDestination: Boolean
   isLeaf: Boolean
   isBoulder: Boolean
+  "Latitude of the area (WGS 84). Must be sent together with lng. Defaults to the coordinates of the parent area."
+  lat: Float
+  "Longitude of the area (WGS 84). Must be sent together with lat."
+  lng: Float
   experimentalAuthor: ExperimentalAuthorType
 }
 

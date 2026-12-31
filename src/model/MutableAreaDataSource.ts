@@ -46,6 +46,7 @@ export interface AddAreaOptions {
   isLeaf?: boolean
   isBoulder?: boolean
   session?: ClientSession
+  lnglat?: Point
 }
 
 export interface UpdateAreaOptions {
@@ -192,9 +193,10 @@ export default class MutableAreaDataSource extends AreaDataSource {
     experimentalAuthor,
     isLeaf,
     isBoulder,
-    session
+    session,
+    lnglat
   }: AddAreaOptions): Promise<AreaType> {
-    return await this.addArea(user, areaName, parentUuid, countryCode, experimentalAuthor, isLeaf, isBoulder, session)
+    return await this.addArea(user, areaName, parentUuid, countryCode, experimentalAuthor, isLeaf, isBoulder, session, lnglat)
   }
 
   /**
@@ -203,6 +205,7 @@ export default class MutableAreaDataSource extends AreaDataSource {
    * @param areaName
    * @param parentUuid
    * @param countryCode
+   * @param lnglat Defaults to the coordinates of the parent
    */
   async addArea (user: MUUID,
     areaName: string,
@@ -211,7 +214,8 @@ export default class MutableAreaDataSource extends AreaDataSource {
     experimentalAuthor?: ExperimentalAuthorType,
     isLeaf?: boolean,
     isBoulder?: boolean,
-    sessionCtx?: ClientSession): Promise<AreaType> {
+    sessionCtx?: ClientSession,
+    lnglat?: Point): Promise<AreaType> {
     if (parentUuid == null && countryCode == null) {
       throw new Error(`Adding area "${areaName}" failed. Must provide parent Id or country code`)
     }
@@ -228,9 +232,9 @@ export default class MutableAreaDataSource extends AreaDataSource {
     const session = sessionCtx ?? await this.areaModel.startSession()
     try {
       if (session.inTransaction()) {
-        return await this._addArea(session, user, areaName, parentId, experimentalAuthor, isLeaf, isBoulder)
+        return await this._addArea(session, user, areaName, parentId, experimentalAuthor, isLeaf, isBoulder, lnglat)
       } else {
-        return await withTransaction(session, async () => await this._addArea(session, user, areaName, parentId, experimentalAuthor, isLeaf, isBoulder))
+        return await withTransaction(session, async () => await this._addArea(session, user, areaName, parentId, experimentalAuthor, isLeaf, isBoulder, lnglat))
       }
     } finally {
       if (sessionCtx == null) {
@@ -239,7 +243,7 @@ export default class MutableAreaDataSource extends AreaDataSource {
     }
   }
 
-  async _addArea (session, user: MUUID, areaName: string, parentUuid: MUUID, experimentalAuthor?: ExperimentalAuthorType, isLeaf?: boolean, isBoulder?: boolean): Promise<any> {
+  async _addArea (session, user: MUUID, areaName: string, parentUuid: MUUID, experimentalAuthor?: ExperimentalAuthorType, isLeaf?: boolean, isBoulder?: boolean, lnglat?: Point): Promise<any> {
     const parentFilter = { 'metadata.area_id': parentUuid }
     const parent = await this.areaModel.findOne(parentFilter).session(session).orFail(new GraphQLError(`[${areaName}]: Expecting country or area parent, found none with id ${parentUuid.toString()}`, {
       extensions: {
@@ -297,7 +301,12 @@ export default class MutableAreaDataSource extends AreaDataSource {
         newArea.metadata.isBoulder = false
       }
     }
-    newArea.metadata.lnglat = parent.metadata.lnglat
+    newArea.metadata.lnglat = lnglat ?? parent.metadata.lnglat
+    const bbox = newArea.metadata.leaf ? bboxFrom(lnglat) : undefined
+    if (bbox != null) {
+      newArea.metadata.bbox = bbox
+      newArea.metadata.polygon = bbox2Polygon(bbox).geometry
+    }
     newArea.createdBy = experimentaAuthorId ?? user
     newArea._change = produce(newChangeMeta, draft => {
       draft.seq = 1
@@ -308,6 +317,10 @@ export default class MutableAreaDataSource extends AreaDataSource {
     parent.children.push(newArea._id)
     parent.updatedBy = experimentaAuthorId ?? user
     await parent.save({ timestamps: false })
+
+    if (bbox != null) {
+      await this.updateLeafStatsAndGeoData(session, newChangeMeta, rs1[0])
+    }
     return rs1[0].toObject()
   }
 

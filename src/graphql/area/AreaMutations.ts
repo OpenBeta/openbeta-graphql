@@ -1,3 +1,6 @@
+import { ApolloServerErrorCode } from '@apollo/server/errors'
+import { geometry, Point } from '@turf/helpers'
+import { GraphQLError } from 'graphql'
 import muuid from 'uuid-mongodb'
 
 import { AreaType } from '../../db/AreaTypes.js'
@@ -5,6 +8,18 @@ import { ContextWithAuth } from '../../types.js'
 import type MutableAreaDataSource from '../../model/MutableAreaDataSource.js'
 import { BulkImportInputType, BulkImportResultType } from '../../db/BulkImportTypes.js'
 import { isLatitude, isLongitude } from '../../geo-utils.js'
+
+const toPoint = (lat?: number | null, lng?: number | null): Point | undefined => {
+  if (lat == null && lng == null) return undefined
+
+  const badInput = (message: string): GraphQLError =>
+    new GraphQLError(message, { extensions: { code: ApolloServerErrorCode.BAD_USER_INPUT } })
+
+  if (lat == null || lng == null) throw badInput('Must provide both latitude and longitude')
+  if (!isLatitude(lat)) throw badInput('Invalid latitude')
+  if (!isLongitude(lng)) throw badInput('Invalid longitude')
+  return geometry('Point', [lng, lat]) as Point
+}
 
 const AreaMutations = {
 
@@ -31,19 +46,21 @@ const AreaMutations = {
 
   addArea: async (_, { input }, { dataSources, user }: ContextWithAuth): Promise<AreaType | null> => {
     const { areas } = dataSources
-    const { name, parentUuid, countryCode, experimentalAuthor, isLeaf, isBoulder } = input
+    const { name, parentUuid, countryCode, experimentalAuthor, isLeaf, isBoulder, lat, lng } = input
 
     // permission middleware shouldn't send undefined uuid
     if (user?.uuid == null) throw new Error('Missing user uuid')
 
-    return await areas.addArea(
-      user.uuid, name,
-      parentUuid == null ? null : muuid.from(parentUuid),
+    return await areas.addAreaWith({
+      user: user.uuid,
+      areaName: name,
+      parentUuid: parentUuid == null ? null : muuid.from(parentUuid),
       countryCode,
       experimentalAuthor,
       isLeaf,
-      isBoulder
-    )
+      isBoulder,
+      lnglat: toPoint(lat, lng)
+    })
   },
 
   updateArea: async (_, { input }, { dataSources, user }: ContextWithAuth): Promise<AreaType | null> => {

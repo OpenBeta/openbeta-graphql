@@ -102,6 +102,10 @@ query AreasInState($ancestors: [String!]!, $limit: Int, $offset: Int) {
 
 Pass `[countryUuid, stateUuid]` as `ancestors` to retrieve the state and everything beneath it.
 
+## Adding areas with coordinates
+
+`addArea` accepts optional `lat` and `lng` (WGS 84). They must be sent together and be in range, otherwise the mutation returns a `BAD_USER_INPUT` error. Without them, the new area gets the coordinates of its parent.
+
 ## Hierarchy change history
 
 Renaming an area updates `pathTokens` on that area and all of its descendant areas. Descendant `pathTokens` updates are derived from the rename and are not recorded as separate full-document change-history entries; the change set records the directly edited area. Descendant queries and exports still reflect the updated path names.
