@@ -206,6 +206,11 @@ export interface AreaEditableFieldsType {
   leftRightIndex?: number
   indigenousNames?: IndigenousName[] | null
   experimentalAuthor?: ExperimentalAuthorType
+  /**
+   * Grade context used to interpret climbing and bouldering grades in this area.
+   * Must be one of GradeContexts. Omit to leave the existing context unchanged.
+   */
+  gradeContext?: GradeContexts
 }
 
 export type UpdateSortingOrderType = {

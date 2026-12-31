@@ -106,6 +106,23 @@ Pass `[countryUuid, stateUuid]` as `ancestors` to retrieve the state and everyth
 
 `addArea` accepts optional `lat` and `lng` (WGS 84). They must be sent together and be in range, otherwise the mutation returns a `BAD_USER_INPUT` error. Without them, the new area gets the coordinates of its parent.
 
+## Updating an area's grade context
+
+`updateArea` accepts an optional `gradeContext` to set the grading system used for climbing and bouldering in the area. Supported values are `ALSK`, `AU`, `BRZ`, `FIN`, `FR`, `HK`, `NWG`, `POL`, `SA`, `SWE`, `SX`, `UIAA`, `UK`, and `US`.
+
+```graphql
+mutation UpdateAreaGradeContext($input: AreEditableFieldsInput) {
+  updateArea(input: $input) {
+    uuid
+    gradeContext
+  }
+}
+```
+
+Pass the area UUID and the new value: `{ "uuid": "<area-uuid>", "gradeContext": "FR" }`. The change is persisted and returned in the mutation response. When `gradeContext` is omitted or `null`, the existing value is left unchanged. An empty string or unsupported value returns a `BAD_USER_INPUT` error without modifying the area.
+
+Every area must have a grade context, so the field cannot be cleared. Newly created child areas and climbs inherit the nearest area's context; updating an area does not rewrite the stored context of existing child areas or climbs.
+
 ## Deleting organizations
 
 `deleteOrganization(input: DeleteOrganizationInput!)` soft-deletes an organization. It requires the `user_admin` role. Pass the organization UUID as `orgId`:
