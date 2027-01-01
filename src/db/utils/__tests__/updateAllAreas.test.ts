@@ -116,8 +116,8 @@ describe('updateAllAreas reducers', () => {
     expect(parent.totalClimbs).toBe(0)
     expect(parent.density).toBe(0)
     expect(parent.aggregate).toEqual(emptyAggregate())
-    expect(parent.metadata.bbox).toEqual([-1, -1, 1, 1])
-    expect(parent.metadata.polygon).toEqual({ type: 'Polygon' })
+    expect(parent.metadata.bbox).toBeUndefined()
+    expect(parent.metadata.polygon).toBeUndefined()
     expect(parent.save).toHaveBeenCalled()
   })
 

@@ -442,6 +442,8 @@ const updateStats = async (areaIdOrAreaCursor: MUUID | AreaDocumnent, session: C
     totalClimbs: area.climbs.length,
     aggregate: aggregateCragStats(area.toObject())
   })
+  const areas = MutableAreaDataSource.getInstance()
+  await areas.setMissingBbox(session, area)
   await area.save()
-  await MutableAreaDataSource.getInstance().updateLeafStatsAndGeoData(session, changeRecord, area)
+  await areas.updateLeafStatsAndGeoData(session, changeRecord, area)
 }
