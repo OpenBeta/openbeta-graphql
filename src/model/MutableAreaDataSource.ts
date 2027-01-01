@@ -441,7 +441,9 @@ export default class MutableAreaDataSource extends AreaDataSource {
         timestamps: false
       }).orFail().session(session)
 
-    await this.updateLeafStatsAndGeoData(session, _change, area, true)
+    if (area.metadata.leaf || area.metadata.bbox?.length === 4) {
+      await this.updateLeafStatsAndGeoData(session, _change, area, true)
+    }
 
     // In order to be able to record the deleted document in area_history, we mark (update) the
     // document for deletion (set ttl index = now).
@@ -579,12 +581,18 @@ export default class MutableAreaDataSource extends AreaDataSource {
         area.set({
           'metadata.lnglat': point
         })
-        if (area.metadata.leaf || (area.metadata?.isBoulder ?? false)) {
-          const bbox = bboxFrom(point)
-          area.set({
-            'metadata.bbox': bbox,
-            'metadata.polygon': bbox == null ? undefined : bbox2Polygon(bbox).geometry
-          })
+      }
+
+      // The bounds of an area with children come from its children.
+      if (area.children.length === 0) {
+        let bboxHasChanged = false
+        if (latLngHasChanged) {
+          this.setBboxFromCoordinates(area)
+          bboxHasChanged = true
+        } else if (isLeaf === true || isBoulder === true) {
+          bboxHasChanged = await this.setMissingBbox(session, area)
+        }
+        if (bboxHasChanged) {
           await this.updateLeafStatsAndGeoData(session, _change, area)
         }
       }
@@ -696,8 +704,33 @@ export default class MutableAreaDataSource extends AreaDataSource {
     return ret
   }
 
+  private setBboxFromCoordinates (area: AreaDocumnent): void {
+    const bbox = bboxFrom(area.metadata.lnglat)
+    area.set({
+      'metadata.bbox': bbox,
+      'metadata.polygon': bbox == null ? undefined : bbox2Polygon(bbox).geometry
+    })
+  }
+
   /**
-   * Update area stats and geo data for a given leaf node and its ancestors.
+   * Set the bounding box of a crag that has coordinates but no bounding box.
+   * Coordinates inherited from the parent are a placeholder, so they are ignored.
+   * @returns true if the bounding box was set
+   */
+  async setMissingBbox (session: ClientSession, area: AreaDocumnent): Promise<boolean> {
+    if (area.metadata.lnglat == null || area.metadata.bbox?.length === 4) return false
+
+    const parent = await this.areaModel.findOne({ children: area._id }).session(session)
+    const [lng, lat] = area.metadata.lnglat.coordinates
+    const [parentLng, parentLat] = parent?.metadata.lnglat?.coordinates ?? []
+    if (lng === parentLng && lat === parentLat) return false
+
+    this.setBboxFromCoordinates(area)
+    return true
+  }
+
+  /**
+   * Update area stats and geo data for a given area without children and its ancestors.
    * @param session
    * @param changeRecord
    * @param startingArea
@@ -742,7 +775,7 @@ export default class MutableAreaDataSource extends AreaDataSource {
     /**
      * Begin calculation
      */
-    if (!startingArea.metadata.leaf && !(startingArea.metadata.isBoulder ?? false)) {
+    if (startingArea.children.length > 0) {
       return
     }
     if (excludeStartingArea) {

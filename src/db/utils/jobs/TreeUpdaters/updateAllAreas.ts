@@ -164,6 +164,8 @@ export const nodesReducer = async (childResults: StatsSummary[], parent: AreaMon
     parent.totalClimbs = totalClimbs
     parent.density = density
     parent.aggregate = aggregate
+    parent.metadata.bbox = undefined
+    parent.metadata.polygon = undefined
   } else {
     nodeSummary = childResults.reduce((acc, curr) => {
       const { totalClimbs, aggregate, lnglat, bbox } = curr
