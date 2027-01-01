@@ -7,7 +7,7 @@ import type { ClimbGQLQueryType, ClimbType } from '../db/ClimbTypes.js'
 import type { ClimbRatingSummaryType } from '../db/ClimbRatingTypes.js'
 import type { MediaObject } from '../db/MediaObjectTypes.js'
 import type { OrganizationType } from '../db/OrganizationTypes.js'
-import type { DataSourcesType } from '../types.js'
+import type { AuthUserType, DataSourcesType } from '../types.js'
 import { RequestBatcher } from '../utils/requestBatcher.js'
 
 const uuidToString = (id: MUUID): string => id.toUUID().toString()
@@ -83,12 +83,14 @@ export interface RequestLoaders {
   climbsById: RequestBatcher<string, ClimbType>
   climbsWithParentById: RequestBatcher<string, ClimbGQLQueryType>
   climbRatings: RequestBatcher<string, ClimbRatingSummaryType>
+  /** The caller's own ratings by climb ID. Empty when unauthenticated. */
+  myClimbRatings: RequestBatcher<string, number>
   imageByteSumByAncestors: RequestBatcher<string, number>
   mediaByAreaId: RequestBatcher<string, MediaObject[]>
   organizationsByArea: AreaOrganizationsLoader
 }
 
-export const createRequestLoaders = (dataSources: DataSourcesType): RequestLoaders => {
+export const createRequestLoaders = (dataSources: DataSourcesType, user?: AuthUserType): RequestLoaders => {
   return {
     areasById: new RequestBatcher<string, AreaType>(async (areaIds) =>
       await dataSources.areas.findAreasByIds(areaIds.map(id => new mongoose.Types.ObjectId(id)))
@@ -116,6 +118,11 @@ export const createRequestLoaders = (dataSources: DataSourcesType): RequestLoade
     climbRatings: new RequestBatcher<string, ClimbRatingSummaryType>(async (climbIds) =>
       await dataSources.ratings.getSummaries(climbIds)
     ),
+
+    myClimbRatings: new RequestBatcher<string, number>(async (climbIds) => {
+      if (user?.uuid == null) return new Map()
+      return await dataSources.ratings.getUserRatings(uuidToString(user.uuid), climbIds)
+    }),
 
     imageByteSumByAncestors: new RequestBatcher<string, number>(async (ancestorPaths) =>
       await dataSources.areas.computeImageByteSums(ancestorPaths)
