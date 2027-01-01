@@ -86,13 +86,18 @@ const onChange = async (change: ChangeStreamDocument): Promise<void> => {
         dbOp = 'delete'
       }
 
+      // The stats job updates derived fields only, on almost every area. Like the derived updates in
+      // `recordChange`, these do not need their own full-document history entries.
+      if (source === DocumentKind.areas && operationType === 'update' && txnNumber == null && isStatsUpdate(updateDescription)) {
+        return await updateAreaIndex(fullDocument as AreaType, dbOp)
+      }
+
       return await recordChange({
         _id: _id as ResumeToken,
         source,
         fullDocument: fullDocument as SupportedCollectionTypes,
         updateDescription,
-        dbOp,
-        isStatsJob: operationType === 'update' && txnNumber == null && isStatsUpdate(updateDescription)
+        dbOp
       })
     }
     case 'insert': {
@@ -115,10 +120,9 @@ interface ChangeRecordType {
   fullDocument: SupportedCollectionTypes
   updateDescription?: any
   dbOp: DBOperation
-  isStatsJob?: boolean
 }
 
-const recordChange = async ({ source, dbOp, fullDocument, updateDescription, _id, isStatsJob = false }: ChangeRecordType): Promise<void> => {
+const recordChange = async ({ source, dbOp, fullDocument, updateDescription, _id }: ChangeRecordType): Promise<void> => {
   fullDocument.kind = source
   switch (source) {
     case DocumentKind.climbs: {
@@ -135,8 +139,7 @@ const recordChange = async ({ source, dbOp, fullDocument, updateDescription, _id
       // Renaming an area updates pathTokens on every descendant in the same changeset.
       // Those derived updates do not need their own full-document history entries; doing so
       // pushes every descendant into one growing change_logs document.
-      // The stats job also updates derived fields only, on almost every area.
-      if (dbOp === 'update' && (isStatsJob || isDerivedPathTokensUpdate(updateDescription))) {
+      if (dbOp === 'update' && isDerivedPathTokensUpdate(updateDescription)) {
         await updateAreaIndex(fullDocument as AreaType, dbOp)
         return
       }

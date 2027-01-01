@@ -8,7 +8,7 @@ import _ from 'underscore'
 import { getAreaModel } from '../../../AreaSchema.js'
 import { AreaType, AggregateType } from '../../../AreaTypes.js'
 import { areaDensity } from '../../../../geo-utils.js'
-import { mergeAggregates } from '../../Aggregate.js'
+import { emptyAggregate, mergeAggregates } from '../../Aggregate.js'
 import { ChangeRecordMetadataType } from '../../../../db/ChangeLogType.js'
 import { CHUNK_SIZE, saveStats } from '../statsJob.js'
 
@@ -67,17 +67,7 @@ export const leafReducer = (node: AreaType): StatsSummary => {
     lnglat: node.metadata.lnglat,
     polygon: node.metadata.polygon,
     density: node.density,
-    aggregate: node.aggregate ?? {
-      byGrade: [],
-      byDiscipline: {},
-      byGradeBand: {
-        unknown: 0,
-        beginner: 0,
-        intermediate: 0,
-        advanced: 0,
-        expert: 0
-      }
-    }
+    aggregate: node.aggregate ?? emptyAggregate()
   }
 }
 
@@ -105,43 +95,16 @@ interface OPTIONS {
  * Combine the stats of child areas
  */
 const reduceStats = (childResults: StatsSummary[]): StatsSummary => {
-  const initial: StatsSummary = {
-    totalClimbs: 0,
-    bbox: undefined,
-    lnglat: undefined,
-    polygon: undefined,
-    density: 0,
-    aggregate: {
-      byGrade: [],
-      byDiscipline: {},
-      byGradeBand: {
-        unknown: 0,
-        beginner: 0,
-        intermediate: 0,
-        advanced: 0,
-        expert: 0
-      }
-    }
-  }
-  if (childResults.length === 0) return initial
-
-  const nodeSummary = childResults.reduce((acc, curr) => {
-    const { totalClimbs, aggregate, lnglat, bbox } = curr
-    return {
-      totalClimbs: acc.totalClimbs + totalClimbs,
-      bbox,
-      lnglat,
-      density: -1,
-      polygon: undefined,
-      aggregate: mergeAggregates(acc.aggregate, aggregate)
-    }
-  }, initial)
-
+  const totalClimbs = childResults.reduce((total, child) => total + child.totalClimbs, 0)
   const polygon = calculatePolygonFromChildren(childResults)
-  nodeSummary.polygon = polygon?.geometry
-  nodeSummary.bbox = polygon == null ? undefined : bboxFromGeojson(polygon)
-  nodeSummary.density = areaDensity(nodeSummary.bbox, nodeSummary.totalClimbs)
-  return nodeSummary
+  const bbox = polygon == null ? undefined : bboxFromGeojson(polygon)
+  return {
+    totalClimbs,
+    bbox,
+    polygon: polygon?.geometry,
+    density: areaDensity(bbox, totalClimbs),
+    aggregate: childResults.map(({ aggregate }) => aggregate).reduce(mergeAggregates, emptyAggregate())
+  }
 }
 
 /**

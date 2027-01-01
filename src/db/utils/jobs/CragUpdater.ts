@@ -1,5 +1,4 @@
 import bbox2Polygon from '@turf/bbox-polygon'
-import _ from 'underscore'
 
 import { getAreaModel } from '../../AreaSchema.js'
 import { getClimbModel } from '../../ClimbSchema.js'
@@ -13,26 +12,19 @@ import { CHUNK_SIZE, saveStats } from './statsJob.js'
  * Todo: finer-grained data, ie per country?
  */
 export const visitAllCrags = async (): Promise<void> => {
-  const areaModel = getAreaModel('areas')
-
-  const crags = await areaModel
+  // Calculate stats and bbox
+  // Todo: bbox should be calculate when we insert a crag or change their coordinate
+  await getAreaModel('areas')
     .find({
       $or: [
         { 'metadata.leaf': true },
         { children: { $exists: true, $size: 0 } }
       ]
-    }, { _id: 1 })
+    }, 'area_name climbs gradeContext metadata.area_id metadata.lnglat')
+    .populate<{ climbs: ClimbType[] }>({ path: 'climbs', model: getClimbModel(), select: 'name type grades' })
     .lean()
-
-  // Calculate stats and bbox
-  // Todo: bbox should be calculate when we insert a crag or change their coordinate
-  for (const ids of _.chunk(crags.map(({ _id }) => _id), CHUNK_SIZE)) {
-    const chunk = await areaModel
-      .find({ _id: { $in: ids } }, 'area_name climbs gradeContext metadata.area_id metadata.lnglat')
-      .populate<{ climbs: ClimbType[] }>({ path: 'climbs', model: getClimbModel(), select: 'name type grades' })
-      .lean()
-
-    await saveStats(chunk.map(crag => {
+    .cursor({ batchSize: CHUNK_SIZE })
+    .eachAsync(async crags => await saveStats(crags.map(crag => {
       const bbox = bboxFrom(crag.metadata.lnglat)
       return {
         _id: crag._id,
@@ -44,6 +36,5 @@ export const visitAllCrags = async (): Promise<void> => {
           'metadata.polygon': bbox == null ? undefined : bbox2Polygon(bbox).geometry
         }
       }
-    }))
-  }
+    })), { batchSize: CHUNK_SIZE })
 }
