@@ -1,3 +1,4 @@
+import mongoose from 'mongoose'
 import _ from 'underscore'
 import { CountByGroupType, CountByDisciplineType, AggregateType, DisciplineStatsType, CountByGradeBandType, AreaType } from '../AreaTypes.js'
 import { gradeContextToGradeScales } from '../../GradeUtils.js'
@@ -11,6 +12,15 @@ export const mergeAggregates = (lhs: AggregateType, rhs: AggregateType): Aggrega
     byDiscipline: mergeDisciplines(lhs.byDiscipline, rhs.byDiscipline),
     byGradeBand: mergeBands(lhs.byGradeBand, rhs.byGradeBand)
   }
+}
+
+/**
+ * Set the aggregate of an area only if it is different. MongoDB does not store an empty `byDiscipline`,
+ * so without this check every area without climbs is saved again, and copied to the change log.
+ */
+export const setAggregate = (area: mongoose.Document<unknown, any, AreaType> & AreaType, aggregate: AggregateType): void => {
+  const current = area.toObject().aggregate
+  if (!_.isEqual({ ...current, byDiscipline: current?.byDiscipline ?? {} }, aggregate)) area.aggregate = aggregate
 }
 
 export const merge = (lhs: CountByGroupType[], rhs: CountByGroupType[]): CountByGroupType[] => {

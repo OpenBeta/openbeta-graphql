@@ -3,59 +3,69 @@ import { featureCollection, BBox, Point, Polygon, Feature } from '@turf/helpers'
 import bbox2Polygon from '@turf/bbox-polygon'
 import bboxFromGeojson from '@turf/bbox'
 import convexHull from '@turf/convex'
-import pLimit from 'p-limit'
 
 import { getAreaModel } from '../../../AreaSchema.js'
 import { AreaType, AggregateType } from '../../../AreaTypes.js'
 import { areaDensity } from '../../../../geo-utils.js'
-import { mergeAggregates } from '../../Aggregate.js'
+import { mergeAggregates, setAggregate } from '../../Aggregate.js'
 import { ChangeRecordMetadataType } from '../../../../db/ChangeLogType.js'
+import { inChunks } from '../inChunks.js'
 
-const limiter = pLimit(1000)
+const HAS_CHILDREN = { 'metadata.leaf': { $ne: true }, 'children.0': { $exists: true } }
 
 type AreaMongoType = mongoose.Document<unknown, any, AreaType> & AreaType
 
 /**
- * Visit all nodes using post-order traversal and perform graph reduction.
- * Conceptually, it's similar to Array.reduce():
- * 1. From the root node, recursively visit all children until arrive at leaf nodes (crags).
- * 2. Reduce each leaf node into a single object. Return to parent.
- * 3. Reduce all children results.  Repeat.
+ * Recalculate the stats of every area that has children, from the bottom of the tree to the top:
+ * 1. Starting from the states and provinces, collect the IDs of the areas at each level.
+ * 2. From the deepest level up, combine the stats of the children and save them to their parent.
  *
- * Background:  The code was written when there's
- * only 1 country (USA) and I didn't know about `batchSize()`.  To get around Out-of-memory issue
- * the traversal was split into 2 steps:
- * - 1. Aggregate children of 2nd-level nodes (all US states)
- * - 2. Aggregate all US states
- *
- * Todo: improve the tree traversal so that it can work with 1 country at a time or
- *  create a new bottom-up traversal, starting from the updated node/area and bubble the
- * update up to its parent.
+ * Only IDs are kept for the whole tree. Areas are loaded in small chunks, because loading whole
+ * states at once used more memory than the database has.
  */
 export const updateAllAreas = async (): Promise<void> => {
   const areaModel = getAreaModel('areas')
+  const countries = await areaModel.find({ pathTokens: { $size: 1 } }, { _id: 1 }).lean()
 
-  // Step 1: Start with 2nd level of tree, eg 'state' or 'province' level and recursively update all nodes.
-  let iterator = areaModel.find({ pathTokens: { $size: 2 } }).batchSize(10).allowDiskUse(true)
+  const states = await areaModel.find({ pathTokens: { $size: 2 }, ...HAS_CHILDREN }, { _id: 1 }).lean()
 
-  for await (const root of iterator) {
-    await postOrderVisit(root)
+  const levels = [countries.map(({ _id }) => _id)]
+  let parents = states.map(({ _id }) => _id)
+  while (parents.length > 0) {
+    levels.push(parents)
+    parents = await findSubParents(parents)
   }
 
-  // Step 2:
-  // For each country:
-  //   combine the stats from all states/provinces --> update country
-  iterator = areaModel.find({ pathTokens: { $size: 1 } }).batchSize(10)
-  for await (const countryNode of iterator) {
-    const stateNodes = await countryNode.populate('children')
-    const results = await Promise.all(
-      stateNodes.children.map(async entry => {
-        const area: any = entry
-        return leafReducer((area.toObject() as AreaType))
-      })
-    )
-    await nodesReducer(results, countryNode)
+  for (const level of levels.reverse()) {
+    await inChunks(level, async (ids) => {
+      for (const area of await areaModel.find({ _id: { $in: ids } })) {
+        const children = await areaModel
+          .find({ _id: { $in: area.children } }, {
+            totalClimbs: 1, density: 1, aggregate: 1, 'metadata.bbox': 1, 'metadata.lnglat': 1, 'metadata.polygon': 1
+          })
+          .lean()
+        // Keep the order of `area.children`, which decides the order of the grades
+        const byId = new Map(children.map(child => [child._id.toString(), child]))
+        const ordered = area.children.flatMap(id => byId.get(id.toString()) ?? [])
+        await nodesReducer(ordered.map(leafReducer), area)
+      }
+    })
   }
+}
+
+/** IDs of the children that have children of their own. */
+const findSubParents = async (parents: mongoose.Types.ObjectId[]): Promise<mongoose.Types.ObjectId[]> => {
+  const areaModel = getAreaModel('areas')
+  const subParents: mongoose.Types.ObjectId[] = []
+  await inChunks(parents, async (ids) => {
+    const areas = await areaModel.find({ _id: { $in: ids } }, { children: 1 }).lean()
+    const found = await areaModel.find({
+      _id: { $in: areas.flatMap(({ children }) => children) },
+      ...HAS_CHILDREN
+    }, { _id: 1 }).lean()
+    subParents.push(...found.map(({ _id }) => _id))
+  })
+  return subParents
 }
 
 export interface StatsSummary {
@@ -65,25 +75,6 @@ export interface StatsSummary {
   lnglat?: Point
   aggregate: AggregateType
   polygon?: Polygon
-}
-
-async function postOrderVisit (node: AreaMongoType): Promise<StatsSummary> {
-  if (node.metadata.leaf || node.children.length === 0) {
-    return leafReducer((node.toObject() as AreaType))
-  }
-
-  // populate children IDs with actual areas
-  const nodeWithSubAreas = await node.populate('children')
-
-  const results = await Promise.all(
-    nodeWithSubAreas.children.map(async entry => {
-      const area: any = entry
-      /* eslint-disable-next-line */
-      return limiter(postOrderVisit, (area as AreaMongoType))
-    }
-    ))
-
-  return await nodesReducer(results, node)
 }
 
 /**
@@ -163,7 +154,7 @@ export const nodesReducer = async (childResults: StatsSummary[], parent: AreaMon
     const { totalClimbs, aggregate, density } = initial
     parent.totalClimbs = totalClimbs
     parent.density = density
-    parent.aggregate = aggregate
+    setAggregate(parent, aggregate)
   } else {
     nodeSummary = childResults.reduce((acc, curr) => {
       const { totalClimbs, aggregate, lnglat, bbox } = curr
@@ -187,7 +178,7 @@ export const nodesReducer = async (childResults: StatsSummary[], parent: AreaMon
     parent.totalClimbs = totalClimbs
     parent.metadata.bbox = bbox
     parent.density = density
-    parent.aggregate = aggregate
+    setAggregate(parent, aggregate)
     parent.metadata.polygon = nodeSummary.polygon
   }
 

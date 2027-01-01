@@ -298,6 +298,8 @@ mutation UpdateAreaNames($input: AreEditableFieldsInput) {
 
 Renaming an area updates `pathTokens` on that area and all of its descendant areas. Descendant `pathTokens` updates are derived from the rename and are not recorded as separate full-document change-history entries; the change set records the directly edited area. Descendant queries and exports still reflect the updated path names.
 
+The stats job (`yarn update-stats`) recalculates `aggregate`, `totalClimbs`, `density` and the bounds of areas. These updates are not recorded as change-history entries either.
+
 ## Pagination and limits
 
 - `areas(limit, offset)`: default `limit` is 50, maximum is 500.

@@ -81,7 +81,7 @@ const onChange = async (change: ChangeStreamDocument): Promise<void> => {
     case 'update': {
       let dbOp: DBOperation = 'update'
       const source = DocumentKind[change.ns.coll]
-      const { fullDocument, _id, updateDescription } = change as ChangeStreamUpdateDocument
+      const { fullDocument, _id, updateDescription, txnNumber } = change as ChangeStreamUpdateDocument
       if (fullDocument?._deleting != null) {
         dbOp = 'delete'
       }
@@ -91,7 +91,8 @@ const onChange = async (change: ChangeStreamDocument): Promise<void> => {
         source,
         fullDocument: fullDocument as SupportedCollectionTypes,
         updateDescription,
-        dbOp
+        dbOp,
+        isStatsJob: txnNumber == null && isStatsUpdate(updateDescription)
       })
     }
     case 'insert': {
@@ -114,9 +115,10 @@ interface ChangeRecordType {
   fullDocument: SupportedCollectionTypes
   updateDescription?: any
   dbOp: DBOperation
+  isStatsJob?: boolean
 }
 
-const recordChange = async ({ source, dbOp, fullDocument, updateDescription, _id }: ChangeRecordType): Promise<void> => {
+const recordChange = async ({ source, dbOp, fullDocument, updateDescription, _id, isStatsJob = false }: ChangeRecordType): Promise<void> => {
   fullDocument.kind = source
   switch (source) {
     case DocumentKind.climbs: {
@@ -133,7 +135,8 @@ const recordChange = async ({ source, dbOp, fullDocument, updateDescription, _id
       // Renaming an area updates pathTokens on every descendant in the same changeset.
       // Those derived updates do not need their own full-document history entries; doing so
       // pushes every descendant into one growing change_logs document.
-      if (dbOp === 'update' && isDerivedPathTokensUpdate(updateDescription)) {
+      // The stats job also updates derived fields only, on almost every area.
+      if (dbOp === 'update' && (isStatsJob || isDerivedPathTokensUpdate(updateDescription))) {
         await updateAreaIndex(fullDocument as AreaType, dbOp)
         return
       }
@@ -212,6 +215,20 @@ const isDerivedPathTokensUpdate = (updateDescription: UpdateDescriptionType | un
     field === 'updatedBy' ||
     field === '__v'
   )
+}
+
+const STATS_FIELDS = ['aggregate', 'totalClimbs', 'density', 'metadata.bbox', 'metadata.polygon']
+
+/**
+ * True for updates of nothing but stats. Edits by users make such updates too, but always in a
+ * transaction, and those are recorded. The stats job does not use a transaction.
+ */
+const isStatsUpdate = (updateDescription: UpdateDescriptionType | undefined): boolean => {
+  const fields = Object.keys(updateDescription?.updatedFields ?? {})
+  const isStatsField = (field: string): boolean =>
+    STATS_FIELDS.some(name => field === name || field.startsWith(`${name}.`))
+  return fields.some(isStatsField) &&
+    fields.every(field => isStatsField(field) || field === 'updatedAt' || field === '__v')
 }
 
 /**
