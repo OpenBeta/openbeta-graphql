@@ -2,6 +2,7 @@ type Mutation {
   """
   Create or update the authenticated user's 1–4 star rating for a climb.
   Ratings are per user per climb and are independent of ticks/ascents.
+  Returns the climb with its updated rating and myRating.
   """
   rateClimb(
     "Climb UUID"
@@ -10,16 +11,16 @@ type Mutation {
     rating: Int!
     "Source of the rating. Defaults to OB (native OpenBeta rating)."
     source: ClimbRatingSource = OB
-  ): ClimbRatingSummary
+  ): Climb
 
   """
   Remove the authenticated user's own rating for a climb.
-  Returns the updated rating summary, or null if no ratings remain.
+  Returns the climb with its updated rating and myRating, or null if the climb doesn't exist.
   """
   removeClimbRating(
     "Climb UUID"
     climbId: ID!
-  ): ClimbRatingSummary
+  ): Climb
 
   """
   Import or update multiple ratings for the authenticated user in one batch.
