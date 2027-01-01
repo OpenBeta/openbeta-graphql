@@ -9,6 +9,9 @@ type Mutation {
   When we support email address change in the future, we will need to 
   create a separate update-email mutation to make sure users take the
   neccessary steps.
+  Rejected usernames return one of these error codes: USERNAME_INVALID,
+  USERNAME_TAKEN or USERNAME_CHANGED_TOO_RECENTLY (with the remaining days
+  in the daysToWait extension).
   """
   updateUser(input: UserProfileInput): UserPublicProfile
 

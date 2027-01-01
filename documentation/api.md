@@ -292,6 +292,14 @@ mutation UpdateAreaNames($input: AreEditableFieldsInput) {
 
 `updateUser` updates the profile of the signed-in user and returns it. The profile is created if it doesn't exist yet, which requires `email`. Fields that are left out or `null` keep their value. Users can only update their own profile.
 
+If the username is rejected, nothing is updated and the error has one of these codes in `extensions.code`:
+
+| Code | Reason |
+| --- | --- |
+| `USERNAME_INVALID` | The username isn't 2 to 30 letters and numbers, optionally separated by single `_`, `.` or `-` characters, or it contains a reserved word (e.g. `admin`, `openbeta`). |
+| `USERNAME_TAKEN` | Another user has this username, or one that only differs in punctuation. |
+| `USERNAME_CHANGED_TOO_RECENTLY` | The username was changed in the last 14 days. `extensions.daysToWait` is the number of days until it can be changed again. Accounts created in the last 14 days are exempt. |
+
 `updateUserProfile` does the same but only returns a `Boolean`. It is deprecated in favor of `updateUser`.
 
 ## Hierarchy change history
