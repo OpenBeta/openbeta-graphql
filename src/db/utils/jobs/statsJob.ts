@@ -8,7 +8,7 @@ import { AggregateType } from '../../AreaTypes.js'
 /** The stats job handles this many areas at a time, because the database has little memory. */
 export const CHUNK_SIZE = 50
 
-export interface StatsUpdate {
+interface StatsUpdate {
   _id: Types.ObjectId
   /** New values. A field that is `undefined` is removed, and a field that is not listed stays as it is. */
   stats: {

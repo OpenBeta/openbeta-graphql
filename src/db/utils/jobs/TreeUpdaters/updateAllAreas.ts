@@ -10,73 +10,39 @@ import { AreaType, AggregateType } from '../../../AreaTypes.js'
 import { areaDensity } from '../../../../geo-utils.js'
 import { mergeAggregates } from '../../Aggregate.js'
 import { ChangeRecordMetadataType } from '../../../../db/ChangeLogType.js'
-import { CHUNK_SIZE, saveStats, StatsUpdate } from '../statsJob.js'
-
-const HAS_CHILDREN = { 'metadata.leaf': { $ne: true }, 'children.0': { $exists: true } }
+import { CHUNK_SIZE, saveStats } from '../statsJob.js'
 
 type AreaMongoType = mongoose.Document<unknown, any, AreaType> & AreaType
 
 /**
- * Recalculate the stats of every area that has children, from the bottom of the tree to the top:
- * 1. Starting from the states and provinces, collect the IDs of the areas at each level.
- * 2. From the deepest level up, combine the stats of the children and save them to their parent.
+ * Recalculate the stats of every area that has children. Go from the deepest areas up to the countries,
+ * so that the stats of the children are always ready before those of their parent.
  *
- * Only IDs are kept for the whole tree. Areas are loaded in small chunks, because loading whole
- * states at once used more memory than the database has.
+ * Areas are loaded in small chunks, because loading whole states at once used more memory than the
+ * database has.
  */
 export const updateAllAreas = async (): Promise<void> => {
   const areaModel = getAreaModel('areas')
-  const countries = await areaModel.find({ pathTokens: { $size: 1 } }, { _id: 1 }).lean()
+  const parents = await areaModel
+    .find({ 'metadata.leaf': { $ne: true }, 'children.0': { $exists: true } }, 'pathTokens')
+    .lean()
 
-  const states = await areaModel.find({ pathTokens: { $size: 2 }, ...HAS_CHILDREN }, { _id: 1 }).lean()
+  // The keys are numbers, so the groups are in order of depth. A chunk never mixes two levels.
+  const chunks = Object.values(_.groupBy(parents, ({ pathTokens }) => pathTokens.length))
+    .reverse()
+    .flatMap(level => _.chunk(level, CHUNK_SIZE))
 
-  const levels = [countries.map(({ _id }) => _id)]
-  let parents = states.map(({ _id }) => _id)
-  while (parents.length > 0) {
-    levels.push(parents)
-    parents = await findSubParents(parents)
+  for (const chunk of chunks) {
+    const areas = await areaModel
+      .find({ _id: { $in: chunk.map(({ _id }) => _id) } }, 'children')
+      .populate<{ children: AreaType[] }>({ path: 'children', model: areaModel, select: 'totalClimbs aggregate metadata.bbox' })
+      .lean()
+
+    await saveStats(areas.map(({ _id, children }) => {
+      const { totalClimbs, density, aggregate, bbox, polygon } = reduceStats(children.map(leafReducer))
+      return { _id, stats: { totalClimbs, density, aggregate, 'metadata.bbox': bbox, 'metadata.polygon': polygon } }
+    }))
   }
-
-  for (const level of levels.reverse()) {
-    for (const ids of _.chunk(level, CHUNK_SIZE)) {
-      const updates: StatsUpdate[] = []
-      for (const area of await areaModel.find({ _id: { $in: ids } }, 'children').lean()) {
-        const children = await areaModel
-          .find({ _id: { $in: area.children } }, 'totalClimbs density aggregate metadata.bbox metadata.lnglat metadata.polygon')
-          .lean()
-        // Keep the order of `area.children`, which decides the order of the grades
-        const byId = new Map(children.map(child => [child._id.toString(), child]))
-        const ordered = area.children.flatMap(id => byId.get(id.toString()) ?? [])
-        const { totalClimbs, density, aggregate, bbox, polygon } = reduceStats(ordered.map(leafReducer))
-        updates.push({
-          _id: area._id,
-          stats: {
-            totalClimbs,
-            density,
-            aggregate,
-            // A country without areas keeps its own bounds
-            ...ordered.length > 0 && { 'metadata.bbox': bbox, 'metadata.polygon': polygon }
-          }
-        })
-      }
-      await saveStats(updates)
-    }
-  }
-}
-
-/** IDs of the children that have children of their own. */
-const findSubParents = async (parents: mongoose.Types.ObjectId[]): Promise<mongoose.Types.ObjectId[]> => {
-  const areaModel = getAreaModel('areas')
-  const subParents: mongoose.Types.ObjectId[] = []
-  for (const ids of _.chunk(parents, CHUNK_SIZE)) {
-    const areas = await areaModel.find({ _id: { $in: ids } }, { children: 1 }).lean()
-    const found = await areaModel.find({
-      _id: { $in: areas.flatMap(({ children }) => children) },
-      ...HAS_CHILDREN
-    }, { _id: 1 }).lean()
-    subParents.push(...found.map(({ _id }) => _id))
-  }
-  return subParents
 }
 
 export interface StatsSummary {
