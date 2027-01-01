@@ -22,6 +22,7 @@ import { AggregateType } from '../../../AreaTypes.js'
 import { logger } from '../../../../logger.js'
 import { ClimbType } from '../../../ClimbTypes.js'
 import MutableMediaDataSource from '../../../../model/MutableMediaDataSource.js'
+import { getAreaZooms, getLeafZooms, LngLat, ZoomRange } from './areaZooms.js'
 import { workingDir } from './init.js'
 
 const MEDIA_PROJECTION = {
@@ -38,12 +39,98 @@ const MEDIA_PROJECTION = {
 }
 
 /**
- * Export leaf areas as Geojson.  Leaf areas are crags/boulders that have climbs.
+ * Export all areas as Geojson points for the crags tileset.  Tippecanoe reads the zooms to show each area at from the
+ * `tippecanoe` member of the feature.
  */
-async function exportLeafCrags (): Promise<void> {
+async function exportCrags (): Promise<void> {
+  const zooms = await exportParentCrags()
+  await exportLeafCrags(zooms)
+}
+
+/**
+ * Export the areas that contain other areas.  They have the same properties as leaf areas, but without climbs and
+ * media to keep the tiles small.
+ *
+ * @returns the zooms each area is shown at, by area id.
+ */
+async function exportParentCrags (): Promise<Map<string, ZoomRange>> {
+  logger.info('Exporting parent crags')
   const model = getAreaModel()
 
-  let features: Array<Feature<Point, { name: string }>> = []
+  const crags = new Map<string, LngLat[]>()
+  const cragCursor = model
+    .find({ 'metadata.leaf': true, 'metadata.lnglat': { $ne: null } })
+    .select({ ancestors: 1, 'metadata.lnglat': 1 })
+    .lean()
+    .cursor()
+
+  for await (const { ancestors, metadata } of cragCursor) {
+    if (metadata.lnglat == null) continue
+    const location = metadata.lnglat.coordinates as LngLat
+    for (const id of ancestors.split(',')) {
+      const locations = crags.get(id)
+      if (locations == null) {
+        crags.set(id, [location])
+      } else {
+        locations.push(location)
+      }
+    }
+  }
+
+  const docs = await model
+    .find({ 'metadata.leaf': false, 'metadata.lnglat': { $ne: null } })
+    .select({
+      area_name: 1,
+      ancestors: 1,
+      pathTokens: 1,
+      content: 1,
+      gradeContext: 1,
+      totalClimbs: 1,
+      'metadata.area_id': 1,
+      'metadata.lnglat': 1
+    })
+    .lean()
+
+  const areas = docs.map(doc => ({
+    doc,
+    id: doc.metadata.area_id.toUUID().toString(),
+    ancestors: doc.ancestors.split(',')
+  }))
+  const zooms = getAreaZooms(areas, crags)
+
+  const features = areas.flatMap(({ doc, id, ancestors }) => {
+    const zoomRange = zooms.get(id)
+    if (zoomRange == null || doc.metadata.lnglat == null) return []
+    return [{
+      ...point(doc.metadata.lnglat.coordinates, {
+        id,
+        name: doc.area_name,
+        type: 'area',
+        content: doc.content,
+        media: [],
+        climbs: [],
+        totalClimbs: doc.totalClimbs,
+        ancestors,
+        pathTokens: doc.pathTokens,
+        gradeContext: doc.gradeContext
+      }, { id }),
+      tippecanoe: zoomRange
+    }]
+  })
+
+  const stream = createWriteStream(`${workingDir}/crags.parents.geojson`, { encoding: 'utf-8' })
+  stream.write(JSON.stringify(featureCollection(features)) + os.EOL)
+  stream.close()
+  return zooms
+}
+
+/**
+ * Export leaf areas as Geojson.  Leaf areas are crags/boulders that have climbs.
+ */
+async function exportLeafCrags (zooms: Map<string, ZoomRange>): Promise<void> {
+  const model = getAreaModel()
+
+  let features: Array<Feature<Point, { name: string }> & { tippecanoe: ZoomRange }> = []
 
   let fileIndex = 0
   let stream: WriteStream = createWriteStream(`${workingDir}/crags.${fileIndex}.geojson`, {
@@ -102,7 +189,7 @@ async function exportLeafCrags (): Promise<void> {
         id: metadata.area_id.toUUID().toString()
       }
     )
-    features.push(pointFeature)
+    features.push({ ...pointFeature, tippecanoe: getLeafZooms(ancestorArray, zooms) })
 
     if (features.length === 5000) {
       logger.info(`Writing file ${fileIndex}`)
@@ -313,7 +400,7 @@ async function onDBConnected (): Promise<void> {
   logger.info('Start exporting crag data as Geojson')
   prepareWorkingDir()
   await exportLCOs()
-  await exportLeafCrags()
+  await exportCrags()
   await exportAreas()
   await gracefulExit()
 }
