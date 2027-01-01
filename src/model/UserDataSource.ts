@@ -1,4 +1,5 @@
 import { MongoDataSource } from 'apollo-datasource-mongodb'
+import { GraphQLError } from 'graphql'
 import muid, { MUUID } from 'uuid-mongodb'
 import mongoose from 'mongoose'
 import differenceInDays from 'date-fns/differenceInDays/index.js'
@@ -15,6 +16,16 @@ import { trimToNull } from '../utils/sanitize.js'
 import { canonicalizeUsername } from '../utils/helpers.js'
 
 const USERNAME_UPDATE_WAITING_IN_DAYS = 14
+const DUPLICATE_KEY_ERROR_CODE = 11000
+
+/**
+ * Error codes for rejected usernames. Clients rely on these to explain the problem to users.
+ */
+export enum UsernameErrorCode {
+  INVALID = 'USERNAME_INVALID',
+  TAKEN = 'USERNAME_TAKEN',
+  CHANGED_TOO_RECENTLY = 'USERNAME_CHANGED_TOO_RECENTLY'
+}
 
 export default class UserDataSource extends MongoDataSource<User> {
   static PUBLIC_PROFILE_PROJECTION = {
@@ -81,7 +92,9 @@ export default class UserDataSource extends MongoDataSource<User> {
     }
 
     if (_username != null && !isValidUsername(_username)) {
-      throw new Error('Invalid username format.')
+      throw new GraphQLError('Invalid username format.', {
+        extensions: { code: UsernameErrorCode.INVALID }
+      })
     }
 
     const username = trimToNull(_username)
@@ -135,7 +148,7 @@ export default class UserDataSource extends MongoDataSource<User> {
           emailVerified: true,
           updatedBy: updater
         }
-      ])
+      ]).catch(rethrowUsernameTaken)
 
       return true
     }
@@ -152,8 +165,9 @@ export default class UserDataSource extends MongoDataSource<User> {
 
       if (!withinFirst14Days && lastUpdatedInDays < USERNAME_UPDATE_WAITING_IN_DAYS) {
         const daysToWait = USERNAME_UPDATE_WAITING_IN_DAYS - lastUpdatedInDays
-        throw new Error(
-          `Too frequent update. Please wait ${daysToWait.toString()} more days.`
+        throw new GraphQLError(
+          `Too frequent update. Please wait ${daysToWait.toString()} more days.`,
+          { extensions: { code: UsernameErrorCode.CHANGED_TOO_RECENTLY, daysToWait } }
         )
       }
 
@@ -179,7 +193,7 @@ export default class UserDataSource extends MongoDataSource<User> {
 
     rs.updatedBy = updater
 
-    await rs.save()
+    await rs.save().catch(rethrowUsernameTaken)
     return true
   }
 
@@ -293,6 +307,22 @@ const isValidUsername = (username?: string): boolean => {
     !regUsernameKeywords.test(username) &&
     regUsername.test(username)
   )
+}
+
+/**
+ * Replaces the database error for a username that is already in use. Any other error is thrown as is.
+ */
+const rethrowUsernameTaken = (error: unknown): never => {
+  if (
+    error instanceof mongoose.mongo.MongoServerError &&
+    error.code === DUPLICATE_KEY_ERROR_CODE &&
+    error.message.includes('usernameInfo.')
+  ) {
+    throw new GraphQLError('Username is already taken.', {
+      extensions: { code: UsernameErrorCode.TAKEN }
+    })
+  }
+  throw error
 }
 
 /**

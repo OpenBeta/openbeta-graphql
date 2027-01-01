@@ -146,6 +146,17 @@ describe('user GraphQL mutations and remaining queries', () => {
     })
   })
 
+  it('returns an error code when the username is rejected', async () => {
+    const res = await updateProfile({
+      userUuid,
+      username: 'not valid',
+      email: 'profiletester@example.com'
+    })
+
+    expect(res.body.errors[0].message).toBe('Invalid username format.')
+    expect(res.body.errors[0].extensions.code).toBe('USERNAME_INVALID')
+  })
+
   it('rejects updateUserProfile when caller is not the profile owner', async () => {
     const otherUuid = muuidToString(muuid.mode('relaxed').v4())
     const res = await updateProfile(

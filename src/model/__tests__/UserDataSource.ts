@@ -3,7 +3,7 @@ import muuid from 'uuid-mongodb'
 import { jest } from '@jest/globals'
 
 import { getUserModel } from '../../db/index.js'
-import UserDataSource from '../UserDataSource.js'
+import UserDataSource, { UsernameErrorCode } from '../UserDataSource.js'
 import { UpdateProfileGQLInput } from '../../db/UserTypes.js'
 import inMemoryDB from '../../utils/inMemoryDB.js'
 
@@ -113,6 +113,53 @@ describe('UserDataSource', () => {
     ).rejects.toThrowError(/Email is required/i)
   })
 
+  it('should reject an invalid username', async () => {
+    await expect(
+      users.createOrUpdateUserProfile(muuid.v4(), {
+        userUuid: muuid.v4().toUUID().toString(),
+        username: 'not valid',
+        email: 'cat@example.com'
+      })
+    ).rejects.toMatchObject({
+      message: 'Invalid username format.',
+      extensions: { code: UsernameErrorCode.INVALID }
+    })
+  })
+
+  it('should reject a username that is already taken', async () => {
+    const updater = muuid.v4()
+    const userUuid = muuid.v4().toUUID().toString()
+    const usernameTaken = {
+      message: 'Username is already taken.',
+      extensions: { code: UsernameErrorCode.TAKEN }
+    }
+
+    await users.createOrUpdateUserProfile(updater, {
+      userUuid: muuid.v4().toUUID().toString(),
+      username: 'taken-name',
+      email: 'cat@example.com'
+    })
+
+    // when creating a profile
+    await expect(
+      users.createOrUpdateUserProfile(updater, {
+        userUuid,
+        username: 'taken-name',
+        email: 'dog@example.com'
+      })
+    ).rejects.toMatchObject(usernameTaken)
+
+    // when updating a profile, also if only the punctuation differs
+    await users.createOrUpdateUserProfile(updater, {
+      userUuid,
+      username: 'free-name',
+      email: 'dog@example.com'
+    })
+    await expect(
+      users.createOrUpdateUserProfile(updater, { userUuid, username: 'taken.name' })
+    ).rejects.toMatchObject(usernameTaken)
+  })
+
   it('should enforce a waiting period for username update', async () => {
     const updater = muuid.v4()
     const userUuid = muuid.v4()
@@ -153,6 +200,10 @@ describe('UserDataSource', () => {
     } catch (error) {
       errorThrown = true
       expect(error.message).toMatch(/Too frequent update/i)
+      expect(error.extensions).toEqual({
+        code: UsernameErrorCode.CHANGED_TOO_RECENTLY,
+        daysToWait: 13
+      })
     }
 
     expect(errorThrown).toBe(true)
