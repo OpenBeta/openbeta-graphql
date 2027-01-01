@@ -19,11 +19,16 @@ export const ClimbRatingResolvers = {
     return (await ratings.getSummaries([id])).get(id) ?? null
   },
 
-  myRating: async (node: ClimbGQLQueryType, _: any, { dataSources, user }: GQLContext) => {
+  myRating: async (node: ClimbGQLQueryType, _: any, { dataSources, loaders, user }: GQLContext) => {
     const userId = getCallerUuid(user)
     if (userId == null) return null
+    const id = node._id.toUUID().toString()
+    if (loaders != null) {
+      const myRatings = await loaders.myClimbRatings.loadMany([id])
+      return myRatings.get(id) ?? null
+    }
     const { ratings }: { ratings: ClimbRatingDataSource } = dataSources
-    return await ratings.getUserRating(userId, node._id.toUUID().toString())
+    return (await ratings.getUserRatings(userId, [id])).get(id) ?? null
   }
 }
 

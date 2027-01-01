@@ -80,11 +80,14 @@ export async function createServer (): Promise<{ app: express.Application, serve
     cors<cors.CorsRequest>(),
     express.json(),
     expressMiddleware(server, {
-      context: async ({ req }) => ({
-        dataSources,
-        loaders: createRequestLoaders(dataSources),
-        ...await context({ req })
-      })
+      context: async ({ req }) => {
+        const authContext = await context({ req })
+        return {
+          dataSources,
+          loaders: createRequestLoaders(dataSources, authContext.user),
+          ...authContext
+        }
+      }
     })
   )
 

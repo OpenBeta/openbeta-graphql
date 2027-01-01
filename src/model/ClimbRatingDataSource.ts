@@ -147,19 +147,17 @@ export default class ClimbRatingDataSource extends MongoDataSource<ClimbRatingTy
   }
 
   /**
-   * Look up one user's rating for a climb.
+   * Look up one user's ratings for a batch of climbs. Only climbs the user has rated
+   * are included in the returned Map.
    */
-  async getUserRating (userId: string, climbId: string): Promise<number | null> {
-    let climbUuid: MUUID
-    try {
-      climbUuid = muid.from(climbId)
-    } catch {
-      return null
-    }
-    const doc = await this.ratingModel
-      .findOne({ userId, climbId: climbUuid }, { rating: 1 })
+  async getUserRatings (userId: string, climbIds: string[]): Promise<Map<string, number>> {
+    const climbUuids = [...new Set(climbIds)].map(id => this.parseClimbId(id))
+    if (climbUuids.length === 0) return new Map()
+
+    const docs = await this.ratingModel
+      .find({ userId, climbId: { $in: climbUuids } }, { climbId: 1, rating: 1 })
       .lean()
-    return doc?.rating ?? null
+    return new Map(docs.map(doc => [ClimbRatingDataSource.toUuidString(doc.climbId), doc.rating]))
   }
 
   /**

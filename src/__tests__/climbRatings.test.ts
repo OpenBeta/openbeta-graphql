@@ -1,4 +1,5 @@
 import { ApolloServer } from '@apollo/server'
+import { jest } from '@jest/globals'
 import express from 'express'
 import request from 'supertest'
 import muuid from 'uuid-mongodb'
@@ -58,6 +59,17 @@ const CLIMB_RATING_QUERY = `
         qualityIndex
       }
       myRating
+    }
+  }
+`
+
+const BULK_AREAS_MY_RATING_QUERY = `
+  query BulkAreasMyRating($ancestors: [String!]!) {
+    bulkAreas(ancestors: $ancestors) {
+      climbs {
+        uuid
+        myRating
+      }
     }
   }
 `
@@ -416,6 +428,35 @@ describe('climb star ratings', () => {
     expect(res.body.errors[0].extensions.code).toBe('FORBIDDEN')
   })
 
+  it('looks up the caller own ratings for the climbs of all areas in one batch', async () => {
+    await rate(climbOne, 4, userA)
+    await rate(climbOne, 2, userB)
+    await rate(climbTwo, 3, userB)
+    await rate(climbThree, 1, userA)
+
+    const getUserRatings = jest.spyOn(ratings, 'getUserRatings')
+    try {
+      const res = await queryAPI({
+        app,
+        query: BULK_AREAS_MY_RATING_QUERY,
+        operationName: 'BulkAreasMyRating',
+        variables: { ancestors: state.ancestors.split(',') },
+        userUuid: userA
+      })
+      expect(res.body.errors).toBeUndefined()
+      const areaClimbs = res.body.data.bulkAreas.flatMap(area => area.climbs)
+      expect(areaClimbs).toHaveLength(3)
+      expect(areaClimbs).toEqual(expect.arrayContaining([
+        { uuid: climbOne, myRating: 4 },
+        { uuid: climbTwo, myRating: null },
+        { uuid: climbThree, myRating: 1 }
+      ]))
+      expect(getUserRatings).toHaveBeenCalledTimes(1)
+    } finally {
+      getUserRatings.mockRestore()
+    }
+  })
+
   it('aggregates ratings across an area subtree and returns null for unrated areas', async () => {
     await rate(climbOne, 4, userA)
     await rate(climbTwo, 3, userB)
@@ -455,6 +496,6 @@ describe('climb star ratings', () => {
     const remaining = await getClimbRatingModel().find({}).lean()
     expect(remaining).toHaveLength(1)
     expect(ClimbRatingDataSource.toUuidString(remaining[0].climbId)).toBe(climbTwo)
-    expect(await ratings.getUserRating(userA, climbOne)).toBeNull()
+    expect(await ratings.getUserRatings(userA, [climbOne])).toEqual(new Map())
   })
 })
