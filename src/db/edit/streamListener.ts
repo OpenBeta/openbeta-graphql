@@ -220,15 +220,14 @@ const isDerivedPathTokensUpdate = (updateDescription: UpdateDescriptionType | un
   )
 }
 
-const STATS_FIELDS = ['aggregate', 'totalClimbs', 'density', 'metadata.bbox', 'metadata.polygon']
+const STATS_FIELD = /^(aggregate|totalClimbs|density|metadata\.(bbox|polygon))(\.|$)/
 
 /**
  * True for updates of nothing but stats, which only the stats job makes (see `saveStats`). Edits by
  * users also change stats, but they set `updatedAt` and run in a transaction.
  */
 const isStatsUpdate = ({ updatedFields, removedFields }: ChangeStreamUpdateDocument['updateDescription']): boolean =>
-  [...Object.keys(updatedFields ?? {}), ...(removedFields ?? [])].every(field =>
-    STATS_FIELDS.some(name => field === name || field.startsWith(`${name}.`)))
+  [...Object.keys(updatedFields ?? {}), ...(removedFields ?? [])].every(field => STATS_FIELD.test(field))
 
 /**
  * Convert updated field events to array of fields.  Example:

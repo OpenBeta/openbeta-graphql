@@ -1,3 +1,4 @@
+import { EventEmitter, on } from 'node:events'
 import { jest } from '@jest/globals'
 import { ChangeStreamDocument, UpdateDescription } from 'mongodb'
 import muuid from 'uuid-mongodb'
@@ -10,22 +11,22 @@ import MutableClimbDataSource from '../../../model/MutableClimbDataSource.js'
 import { visitAllCrags } from '../jobs/CragUpdater.js'
 import { updateAllAreas } from '../jobs/TreeUpdaters/updateAllAreas.js'
 
-let onHandled = (_change: ChangeStreamDocument): void => {}
+const changes = new EventEmitter()
 
 /** Resolves when the stream listener has handled this many matching updates. */
-const updatesHandled = async (count: number, matches: (update: UpdateDescription) => boolean): Promise<void> =>
-  await new Promise(resolve => {
-    let handled = 0
-    onHandled = change => {
-      if (change.operationType === 'update' && matches(change.updateDescription) && ++handled === count) resolve()
-    }
-  })
+const updatesHandled = async (count: number, matches: (update: UpdateDescription) => boolean): Promise<void> => {
+  let handled = 0
+  for await (const event of on(changes, 'change')) {
+    const [change]: ChangeStreamDocument[] = event
+    if (change.operationType === 'update' && matches(change.updateDescription) && ++handled === count) return
+  }
+}
 
 describe('CragUpdater totalClimbs backfill (issue #489)', () => {
   const user = muuid.v4()
 
   beforeAll(async () => {
-    await inMemoryDB.connect(change => onHandled(change))
+    await inMemoryDB.connect(change => changes.emit('change', change))
   })
 
   beforeEach(async () => {
