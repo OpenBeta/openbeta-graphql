@@ -7,7 +7,7 @@ import { AreaType } from '../../AreaTypes.js'
 import { ClimbType } from '../../ClimbTypes.js'
 import { aggregateCragStats, setAggregate } from '../Aggregate.js'
 import { bboxFrom } from '../../../geo-utils.js'
-import { inChunks } from './inChunks.js'
+import { inChunks, STATS_FIELDS } from './inChunks.js'
 
 type AreaMongoType = mongoose.Document<unknown, any, AreaType> & AreaType
 
@@ -31,7 +31,7 @@ export const visitAllCrags = async (): Promise<void> => {
   // Todo: bbox should be calculate when we insert a crag or change their coordinate
   await inChunks(crags.map(({ _id }) => _id), async (ids) => {
     const chunk = await areaModel
-      .find({ _id: { $in: ids } })
+      .find({ _id: { $in: ids } }, `climbs ${STATS_FIELDS}`)
       .populate<{ climbs: ClimbType[] }>({ path: 'climbs', model: getClimbModel(), select: 'name type grades' })
 
     for (const crag of chunk) {

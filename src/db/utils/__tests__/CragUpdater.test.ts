@@ -85,7 +85,8 @@ describe('CragUpdater totalClimbs backfill (issue #489)', () => {
     await climbs.addOrUpdateClimbs(user, shallowCrag.metadata.area_id, [
       { name: 'Climb 3', disciplines: { sport: true }, grade: '5.9' }
     ])
-    await getAreaModel().updateMany({}, { $set: { totalClimbs: 0 }, $unset: { aggregate: 1 } })
+    // Older areas do not have fields that were added to the schema later, such as `indigenousNames`.
+    await getAreaModel().updateMany({}, { $set: { totalClimbs: 0 }, $unset: { aggregate: 1, 'content.indigenousNames': 1 } })
     await waitForStream()
     const historyBefore = await countHistoryEntries()
 
@@ -93,6 +94,8 @@ describe('CragUpdater totalClimbs backfill (issue #489)', () => {
     await updateAllAreas()
     await waitForStream()
     expect(await countHistoryEntries()).toBe(historyBefore)
+
+    expect(await getAreaModel().countDocuments({ 'content.indigenousNames': { $exists: true } })).toBe(0)
 
     const totals = await getAreaModel().find({}, { area_name: 1, totalClimbs: 1 }).lean()
     expect(Object.fromEntries(totals.map(area => [area.area_name, area.totalClimbs]))).toEqual({

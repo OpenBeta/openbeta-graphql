@@ -9,7 +9,7 @@ import { AreaType, AggregateType } from '../../../AreaTypes.js'
 import { areaDensity } from '../../../../geo-utils.js'
 import { mergeAggregates, setAggregate } from '../../Aggregate.js'
 import { ChangeRecordMetadataType } from '../../../../db/ChangeLogType.js'
-import { inChunks } from '../inChunks.js'
+import { inChunks, STATS_FIELDS } from '../inChunks.js'
 
 const HAS_CHILDREN = { 'metadata.leaf': { $ne: true }, 'children.0': { $exists: true } }
 
@@ -38,11 +38,9 @@ export const updateAllAreas = async (): Promise<void> => {
 
   for (const level of levels.reverse()) {
     await inChunks(level, async (ids) => {
-      for (const area of await areaModel.find({ _id: { $in: ids } })) {
+      for (const area of await areaModel.find({ _id: { $in: ids } }, `children ${STATS_FIELDS}`)) {
         const children = await areaModel
-          .find({ _id: { $in: area.children } }, {
-            totalClimbs: 1, density: 1, aggregate: 1, 'metadata.bbox': 1, 'metadata.lnglat': 1, 'metadata.polygon': 1
-          })
+          .find({ _id: { $in: area.children } }, STATS_FIELDS)
           .lean()
         // Keep the order of `area.children`, which decides the order of the grades
         const byId = new Map(children.map(child => [child._id.toString(), child]))
