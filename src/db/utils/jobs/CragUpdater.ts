@@ -1,5 +1,6 @@
 import mongoose from 'mongoose'
 import bbox2Polygon from '@turf/bbox-polygon'
+import _ from 'underscore'
 
 import { getAreaModel } from '../../AreaSchema.js'
 import { getClimbModel } from '../../ClimbSchema.js'
@@ -7,7 +8,7 @@ import { AreaType } from '../../AreaTypes.js'
 import { ClimbType } from '../../ClimbTypes.js'
 import { aggregateCragStats, setAggregate } from '../Aggregate.js'
 import { bboxFrom } from '../../../geo-utils.js'
-import { inChunks, STATS_FIELDS } from './inChunks.js'
+import { CHUNK_SIZE, STATS_FIELDS } from './statsJob.js'
 
 type AreaMongoType = mongoose.Document<unknown, any, AreaType> & AreaType
 
@@ -29,7 +30,7 @@ export const visitAllCrags = async (): Promise<void> => {
 
   // Calculate stats and bbox
   // Todo: bbox should be calculate when we insert a crag or change their coordinate
-  await inChunks(crags.map(({ _id }) => _id), async (ids) => {
+  for (const ids of _.chunk(crags.map(({ _id }) => _id), CHUNK_SIZE)) {
     const chunk = await areaModel
       .find({ _id: { $in: ids } }, `climbs ${STATS_FIELDS}`)
       .populate<{ climbs: ClimbType[] }>({ path: 'climbs', model: getClimbModel(), select: 'name type grades' })
@@ -44,5 +45,5 @@ export const visitAllCrags = async (): Promise<void> => {
       node.metadata.polygon = bbox == null ? undefined : bbox2Polygon(bbox).geometry
       await node.save()
     }
-  })
+  }
 }

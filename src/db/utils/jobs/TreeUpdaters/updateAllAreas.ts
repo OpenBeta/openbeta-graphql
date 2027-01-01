@@ -3,13 +3,14 @@ import { featureCollection, BBox, Point, Polygon, Feature } from '@turf/helpers'
 import bbox2Polygon from '@turf/bbox-polygon'
 import bboxFromGeojson from '@turf/bbox'
 import convexHull from '@turf/convex'
+import _ from 'underscore'
 
 import { getAreaModel } from '../../../AreaSchema.js'
 import { AreaType, AggregateType } from '../../../AreaTypes.js'
 import { areaDensity } from '../../../../geo-utils.js'
 import { mergeAggregates, setAggregate } from '../../Aggregate.js'
 import { ChangeRecordMetadataType } from '../../../../db/ChangeLogType.js'
-import { inChunks, STATS_FIELDS } from '../inChunks.js'
+import { CHUNK_SIZE, STATS_FIELDS } from '../statsJob.js'
 
 const HAS_CHILDREN = { 'metadata.leaf': { $ne: true }, 'children.0': { $exists: true } }
 
@@ -37,7 +38,7 @@ export const updateAllAreas = async (): Promise<void> => {
   }
 
   for (const level of levels.reverse()) {
-    await inChunks(level, async (ids) => {
+    for (const ids of _.chunk(level, CHUNK_SIZE)) {
       for (const area of await areaModel.find({ _id: { $in: ids } }, `children ${STATS_FIELDS}`)) {
         const children = await areaModel
           .find({ _id: { $in: area.children } }, STATS_FIELDS)
@@ -47,7 +48,7 @@ export const updateAllAreas = async (): Promise<void> => {
         const ordered = area.children.flatMap(id => byId.get(id.toString()) ?? [])
         await nodesReducer(ordered.map(leafReducer), area)
       }
-    })
+    }
   }
 }
 
@@ -55,14 +56,14 @@ export const updateAllAreas = async (): Promise<void> => {
 const findSubParents = async (parents: mongoose.Types.ObjectId[]): Promise<mongoose.Types.ObjectId[]> => {
   const areaModel = getAreaModel('areas')
   const subParents: mongoose.Types.ObjectId[] = []
-  await inChunks(parents, async (ids) => {
+  for (const ids of _.chunk(parents, CHUNK_SIZE)) {
     const areas = await areaModel.find({ _id: { $in: ids } }, { children: 1 }).lean()
     const found = await areaModel.find({
       _id: { $in: areas.flatMap(({ children }) => children) },
       ...HAS_CHILDREN
     }, { _id: 1 }).lean()
     subParents.push(...found.map(({ _id }) => _id))
-  })
+  }
   return subParents
 }
 
