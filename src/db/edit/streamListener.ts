@@ -92,7 +92,7 @@ const onChange = async (change: ChangeStreamDocument): Promise<void> => {
         fullDocument: fullDocument as SupportedCollectionTypes,
         updateDescription,
         dbOp,
-        isStatsJob: txnNumber == null && isStatsUpdate(updateDescription)
+        isStatsJob: operationType === 'update' && txnNumber == null && isStatsUpdate(updateDescription)
       })
     }
     case 'insert': {
@@ -220,16 +220,12 @@ const isDerivedPathTokensUpdate = (updateDescription: UpdateDescriptionType | un
 const STATS_FIELDS = ['aggregate', 'totalClimbs', 'density', 'metadata.bbox', 'metadata.polygon']
 
 /**
- * True for updates of nothing but stats. Edits by users make such updates too, but always in a
- * transaction, and those are recorded. The stats job does not use a transaction.
+ * True for updates of nothing but stats, which only the stats job makes (see `saveStats`). Edits by
+ * users also change stats, but they set `updatedAt` and run in a transaction.
  */
-const isStatsUpdate = (updateDescription: UpdateDescriptionType | undefined): boolean => {
-  const fields = Object.keys(updateDescription?.updatedFields ?? {})
-  const isStatsField = (field: string): boolean =>
-    STATS_FIELDS.some(name => field === name || field.startsWith(`${name}.`))
-  return fields.some(isStatsField) &&
-    fields.every(field => isStatsField(field) || field === 'updatedAt' || field === '__v')
-}
+const isStatsUpdate = ({ updatedFields, removedFields }: ChangeStreamUpdateDocument['updateDescription']): boolean =>
+  [...Object.keys(updatedFields ?? {}), ...(removedFields ?? [])].every(field =>
+    STATS_FIELDS.some(name => field === name || field.startsWith(`${name}.`)))
 
 /**
  * Convert updated field events to array of fields.  Example:

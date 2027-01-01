@@ -34,8 +34,7 @@ const makeParent = (): any => ({
   aggregate: emptyAggregate(),
   totalClimbs: 0,
   density: 0,
-  save: jest.fn(async () => {}),
-  toObject () { return this }
+  save: jest.fn(async () => {})
 })
 
 describe('updateAllAreas reducers', () => {

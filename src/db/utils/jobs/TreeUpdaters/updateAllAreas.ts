@@ -8,9 +8,9 @@ import _ from 'underscore'
 import { getAreaModel } from '../../../AreaSchema.js'
 import { AreaType, AggregateType } from '../../../AreaTypes.js'
 import { areaDensity } from '../../../../geo-utils.js'
-import { mergeAggregates, setAggregate } from '../../Aggregate.js'
+import { mergeAggregates } from '../../Aggregate.js'
 import { ChangeRecordMetadataType } from '../../../../db/ChangeLogType.js'
-import { CHUNK_SIZE, STATS_FIELDS } from '../statsJob.js'
+import { CHUNK_SIZE, saveStats, StatsUpdate } from '../statsJob.js'
 
 const HAS_CHILDREN = { 'metadata.leaf': { $ne: true }, 'children.0': { $exists: true } }
 
@@ -39,15 +39,27 @@ export const updateAllAreas = async (): Promise<void> => {
 
   for (const level of levels.reverse()) {
     for (const ids of _.chunk(level, CHUNK_SIZE)) {
-      for (const area of await areaModel.find({ _id: { $in: ids } }, `children ${STATS_FIELDS}`)) {
+      const updates: StatsUpdate[] = []
+      for (const area of await areaModel.find({ _id: { $in: ids } }, 'children').lean()) {
         const children = await areaModel
-          .find({ _id: { $in: area.children } }, STATS_FIELDS)
+          .find({ _id: { $in: area.children } }, 'totalClimbs density aggregate metadata.bbox metadata.lnglat metadata.polygon')
           .lean()
         // Keep the order of `area.children`, which decides the order of the grades
         const byId = new Map(children.map(child => [child._id.toString(), child]))
         const ordered = area.children.flatMap(id => byId.get(id.toString()) ?? [])
-        await nodesReducer(ordered.map(leafReducer), area)
+        const { totalClimbs, density, aggregate, bbox, polygon } = reduceStats(ordered.map(leafReducer))
+        updates.push({
+          _id: area._id,
+          stats: {
+            totalClimbs,
+            density,
+            aggregate,
+            // A country without areas keeps its own bounds
+            ...ordered.length > 0 && { 'metadata.bbox': bbox, 'metadata.polygon': polygon }
+          }
+        })
       }
+      await saveStats(updates)
     }
   }
 }
@@ -124,12 +136,9 @@ interface OPTIONS {
 }
 
 /**
- * Calculate stats from a list of nodes
- * @param childResults nodes
- * @param parent parent node to save stats to
- * @returns Calculated stats
+ * Combine the stats of child areas
  */
-export const nodesReducer = async (childResults: StatsSummary[], parent: AreaMongoType, options?: OPTIONS): Promise<StatsSummary> => {
+const reduceStats = (childResults: StatsSummary[]): StatsSummary => {
   const initial: StatsSummary = {
     totalClimbs: 0,
     bbox: undefined,
@@ -148,37 +157,42 @@ export const nodesReducer = async (childResults: StatsSummary[], parent: AreaMon
       }
     }
   }
-  let nodeSummary: StatsSummary = initial
-  if (childResults.length === 0) {
-    const { totalClimbs, aggregate, density } = initial
-    parent.totalClimbs = totalClimbs
-    parent.density = density
-    setAggregate(parent, aggregate)
-  } else {
-    nodeSummary = childResults.reduce((acc, curr) => {
-      const { totalClimbs, aggregate, lnglat, bbox } = curr
-      return {
-        totalClimbs: acc.totalClimbs + totalClimbs,
-        bbox,
-        lnglat,
-        density: -1,
-        polygon: undefined,
-        aggregate: mergeAggregates(acc.aggregate, aggregate)
-      }
-    }, initial)
+  if (childResults.length === 0) return initial
 
-    const polygon = calculatePolygonFromChildren(childResults)
-    nodeSummary.polygon = polygon?.geometry
-    nodeSummary.bbox = polygon == null ? undefined : bboxFromGeojson(polygon)
-    nodeSummary.density = areaDensity(nodeSummary.bbox, nodeSummary.totalClimbs)
+  const nodeSummary = childResults.reduce((acc, curr) => {
+    const { totalClimbs, aggregate, lnglat, bbox } = curr
+    return {
+      totalClimbs: acc.totalClimbs + totalClimbs,
+      bbox,
+      lnglat,
+      density: -1,
+      polygon: undefined,
+      aggregate: mergeAggregates(acc.aggregate, aggregate)
+    }
+  }, initial)
 
-    const { totalClimbs, bbox, density, aggregate } = nodeSummary
+  const polygon = calculatePolygonFromChildren(childResults)
+  nodeSummary.polygon = polygon?.geometry
+  nodeSummary.bbox = polygon == null ? undefined : bboxFromGeojson(polygon)
+  nodeSummary.density = areaDensity(nodeSummary.bbox, nodeSummary.totalClimbs)
+  return nodeSummary
+}
 
-    parent.totalClimbs = totalClimbs
+/**
+ * Calculate stats from a list of nodes
+ * @param childResults nodes
+ * @param parent parent node to save stats to
+ * @returns Calculated stats
+ */
+export const nodesReducer = async (childResults: StatsSummary[], parent: AreaMongoType, options?: OPTIONS): Promise<StatsSummary> => {
+  const nodeSummary = reduceStats(childResults)
+  const { totalClimbs, bbox, density, aggregate, polygon } = nodeSummary
+  parent.totalClimbs = totalClimbs
+  parent.density = density
+  parent.aggregate = aggregate
+  if (childResults.length > 0) {
     parent.metadata.bbox = bbox
-    parent.density = density
-    setAggregate(parent, aggregate)
-    parent.metadata.polygon = nodeSummary.polygon
+    parent.metadata.polygon = polygon
   }
 
   if (options != null) {

@@ -1,16 +1,12 @@
-import mongoose from 'mongoose'
 import bbox2Polygon from '@turf/bbox-polygon'
 import _ from 'underscore'
 
 import { getAreaModel } from '../../AreaSchema.js'
 import { getClimbModel } from '../../ClimbSchema.js'
-import { AreaType } from '../../AreaTypes.js'
 import { ClimbType } from '../../ClimbTypes.js'
-import { aggregateCragStats, setAggregate } from '../Aggregate.js'
+import { aggregateCragStats } from '../Aggregate.js'
 import { bboxFrom } from '../../../geo-utils.js'
-import { CHUNK_SIZE, STATS_FIELDS } from './statsJob.js'
-
-type AreaMongoType = mongoose.Document<unknown, any, AreaType> & AreaType
+import { CHUNK_SIZE, saveStats } from './statsJob.js'
 
 /**
  * Run an update operation on all crags (leaf nodes)
@@ -32,18 +28,22 @@ export const visitAllCrags = async (): Promise<void> => {
   // Todo: bbox should be calculate when we insert a crag or change their coordinate
   for (const ids of _.chunk(crags.map(({ _id }) => _id), CHUNK_SIZE)) {
     const chunk = await areaModel
-      .find({ _id: { $in: ids } }, `climbs ${STATS_FIELDS}`)
+      .find({ _id: { $in: ids } }, 'area_name climbs gradeContext metadata.area_id metadata.lnglat')
       .populate<{ climbs: ClimbType[] }>({ path: 'climbs', model: getClimbModel(), select: 'name type grades' })
+      .lean()
 
-    for (const crag of chunk) {
-      const node: AreaMongoType = crag
-      setAggregate(node, aggregateCragStats(crag.toObject()))
-      // Recompute from attached climbs so stale/zero leaf counters are repaired (#489)
-      node.totalClimbs = crag.climbs?.length ?? 0
-      const bbox = bboxFrom(node.metadata.lnglat)
-      node.metadata.bbox = bbox
-      node.metadata.polygon = bbox == null ? undefined : bbox2Polygon(bbox).geometry
-      await node.save()
-    }
+    await saveStats(chunk.map(crag => {
+      const bbox = bboxFrom(crag.metadata.lnglat)
+      return {
+        _id: crag._id,
+        stats: {
+          aggregate: aggregateCragStats(crag),
+          // Recompute from attached climbs so stale/zero leaf counters are repaired (#489)
+          totalClimbs: crag.climbs?.length ?? 0,
+          'metadata.bbox': bbox,
+          'metadata.polygon': bbox == null ? undefined : bbox2Polygon(bbox).geometry
+        }
+      }
+    }))
   }
 }
