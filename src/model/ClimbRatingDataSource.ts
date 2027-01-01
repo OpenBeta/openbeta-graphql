@@ -48,10 +48,6 @@ export default class ClimbRatingDataSource extends MongoDataSource<ClimbRatingTy
     }
   }
 
-  normalizeClimbId (climbId: string): string {
-    return this.parseClimbId(climbId).toUUID().toString()
-  }
-
   private validateRating (rating: number): void {
     if (!Number.isInteger(rating) || rating < 1 || rating > 4) {
       throw badInput('Rating must be an integer between 1 and 4')

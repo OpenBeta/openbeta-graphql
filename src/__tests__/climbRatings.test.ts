@@ -15,9 +15,13 @@ import { AreaType } from '../db/AreaTypes.js'
 const RATE_CLIMB = `
   mutation RateClimb($climbId: ID!, $rating: Int!) {
     rateClimb(climbId: $climbId, rating: $rating) {
-      average
-      count
-      qualityIndex
+      uuid
+      rating {
+        average
+        count
+        qualityIndex
+      }
+      myRating
     }
   }
 `
@@ -25,9 +29,13 @@ const RATE_CLIMB = `
 const RATE_CLIMB_SOURCE = `
   mutation RateClimbWithSource($climbId: ID!, $rating: Int!, $source: ClimbRatingSource) {
     rateClimb(climbId: $climbId, rating: $rating, source: $source) {
-      average
-      count
-      qualityIndex
+      uuid
+      rating {
+        average
+        count
+        qualityIndex
+      }
+      myRating
     }
   }
 `
@@ -35,9 +43,13 @@ const RATE_CLIMB_SOURCE = `
 const REMOVE_CLIMB_RATING = `
   mutation RemoveClimbRating($climbId: ID!) {
     removeClimbRating(climbId: $climbId) {
-      average
-      count
-      qualityIndex
+      uuid
+      rating {
+        average
+        count
+        qualityIndex
+      }
+      myRating
     }
   }
 `
@@ -222,10 +234,18 @@ describe('climb star ratings', () => {
     const created = await rate(climbOne, 4)
     expect(created.statusCode).toBe(200)
     expect(created.body.errors).toBeUndefined()
-    expect(created.body.data.rateClimb).toEqual({ average: 4, count: 1, qualityIndex: 4 })
+    expect(created.body.data.rateClimb).toEqual({
+      uuid: climbOne,
+      rating: { average: 4, count: 1, qualityIndex: 4 },
+      myRating: 4
+    })
 
     const updated = await rate(climbOne, 3)
-    expect(updated.body.data.rateClimb).toEqual({ average: 3, count: 1, qualityIndex: 3 })
+    expect(updated.body.data.rateClimb).toEqual({
+      uuid: climbOne,
+      rating: { average: 3, count: 1, qualityIndex: 3 },
+      myRating: 3
+    })
     expect(await getClimbRatingModel().countDocuments({})).toBe(1)
 
     const climb = await getClimb(climbOne, userA)
@@ -287,15 +307,16 @@ describe('climb star ratings', () => {
     expect(anonymous.body.data.climb.rating.average).toBe(4)
   })
 
-  it('removes only the caller rating and returns the updated summary', async () => {
+  it('removes only the caller rating and returns the updated climb', async () => {
     await rate(climbOne, 4, userA)
     await rate(climbOne, 3, userB)
 
     const removed = await remove(climbOne, userA)
     expect(removed.statusCode).toBe(200)
     expect(removed.body.errors).toBeUndefined()
-    expect(removed.body.data.removeClimbRating.average).toBe(3)
-    expect(removed.body.data.removeClimbRating.count).toBe(1)
+    expect(removed.body.data.removeClimbRating.rating.average).toBe(3)
+    expect(removed.body.data.removeClimbRating.rating.count).toBe(1)
+    expect(removed.body.data.removeClimbRating.myRating).toBeNull()
 
     const asA = await getClimb(climbOne, userA)
     expect(asA.myRating).toBeNull()
@@ -304,7 +325,7 @@ describe('climb star ratings', () => {
     expect(asB.rating.count).toBe(1)
 
     const lastRemoved = await remove(climbOne, userB)
-    expect(lastRemoved.body.data.removeClimbRating).toBeNull()
+    expect(lastRemoved.body.data.removeClimbRating).toEqual({ uuid: climbOne, rating: null, myRating: null })
     expect((await getClimb(climbOne)).rating).toBeNull()
   })
 
@@ -324,22 +345,26 @@ describe('climb star ratings', () => {
 
     const badRemove = await remove('not-a-uuid')
     expect(badRemove.body.errors[0].extensions.code).toBe('BAD_USER_INPUT')
+
+    const missingRemove = await remove(muuidToString(muuid.mode('relaxed').v4()))
+    expect(missingRemove.body.errors).toBeUndefined()
+    expect(missingRemove.body.data.removeClimbRating).toBeNull()
   })
 
   it('accepts both ends of the 1–4 rating scale', async () => {
     const low = await rate(climbOne, 1)
     expect(low.body.errors).toBeUndefined()
-    expect(low.body.data.rateClimb.average).toBe(1)
+    expect(low.body.data.rateClimb.rating.average).toBe(1)
 
     const high = await rate(climbOne, 4)
     expect(high.body.errors).toBeUndefined()
-    expect(high.body.data.rateClimb.average).toBe(4)
+    expect(high.body.data.rateClimb.rating.average).toBe(4)
   })
 
   it('records the rating source for MP imports and defaults native ratings to OB', async () => {
     const imported = await rate(climbOne, 4, userA, 'RateClimbWithSource', RATE_CLIMB_SOURCE, { source: 'MP' })
     expect(imported.body.errors).toBeUndefined()
-    expect(imported.body.data.rateClimb.average).toBe(4)
+    expect(imported.body.data.rateClimb.rating.average).toBe(4)
     const importedDoc = await getClimbRatingModel().findOne({}).lean()
     expect(importedDoc?.source).toBe('MP')
 
