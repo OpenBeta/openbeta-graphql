@@ -1,6 +1,7 @@
 type Mutation {
   """
   Create or update one or more climbs. Returns the created or updated climbs.
+  Existing climbs that belong to another area are moved to the parent area.
   """
   updateClimbs(input: UpdateClimbsInput): [Climb]
 
@@ -24,7 +25,7 @@ input DeleteManyClimbsInput {
 Create/update climbs input parameter.
 """
 input UpdateClimbsInput {
-  "Parent area ID"
+  "Parent area ID. Must be a crag or a boulder (an area without subareas)."
   parentId: ID!
   "Array of change records"
   changes: [SingleClimbChangeInput]

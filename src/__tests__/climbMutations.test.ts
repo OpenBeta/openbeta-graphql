@@ -63,6 +63,15 @@ const UPDATE_COORDINATES = `
   }
 `
 
+const AREA_CLIMBS_QUERY = `
+  query AreaClimbs($uuid: ID) {
+    area(uuid: $uuid) {
+      totalClimbs
+      climbs { id }
+    }
+  }
+`
+
 const DELETE_CLIMBS = `
   mutation DeleteClimbs($input: DeleteManyClimbsInput) {
     deleteClimbs(input: $input)
@@ -534,6 +543,128 @@ describe('climb GraphQL mutations', () => {
     expect(res.statusCode).toBe(200)
     expect(res.body.errors[0].message).toContain('not found')
     expect(res.body.errors[0].extensions.code).toBe('BAD_USER_INPUT')
+  })
+
+  describe('moving climbs to another area', () => {
+    let state: AreaType
+    let sector: AreaType
+    let otherCrag: AreaType
+    let remainingId: string
+    let firstMovedId: string
+    let secondMovedId: string
+    let sectorClimbId: string
+
+    beforeEach(async () => {
+      state = await areas.addArea(user, 'Move State', usa.metadata.area_id)
+      sector = await areas.addArea(user, 'Move Sector', state.metadata.area_id)
+      otherCrag = await areas.addArea(user, 'Move Other Crag', state.metadata.area_id);
+      [remainingId, firstMovedId] = await climbs.addOrUpdateClimbs(user, crag.metadata.area_id, [
+        { name: 'Remaining Climb', disciplines: { sport: true }, grade: '5.8' },
+        { name: 'First Moved Climb', disciplines: { sport: true }, grade: '5.9', lat: 44.36, lng: -121.14 }
+      ]);
+      [secondMovedId] = await climbs.addOrUpdateClimbs(user, otherCrag.metadata.area_id, [
+        { name: 'Second Moved Climb', disciplines: { sport: true }, grade: '5.10a' }
+      ]);
+      [sectorClimbId] = await climbs.addOrUpdateClimbs(user, sector.metadata.area_id, [
+        { name: 'Sector Climb', disciplines: { sport: true }, grade: '5.11a' }
+      ])
+    })
+
+    const updateClimbs = async (area: AreaType, changes: any[]): Promise<any> => {
+      const res = await queryAPI({
+        app,
+        query: UPDATE_CLIMBS,
+        operationName: 'UpdateClimbs',
+        variables: { input: { parentId: muuidToString(area.metadata.area_id), changes } },
+        userUuid,
+        roles: ['editor']
+      })
+      expect(res.statusCode).toBe(200)
+      return res.body
+    }
+
+    const queryArea = async (area: AreaType): Promise<{ totalClimbs: number, climbIds: string[] }> => {
+      const res = await queryAPI({
+        app,
+        query: AREA_CLIMBS_QUERY,
+        operationName: 'AreaClimbs',
+        variables: { uuid: muuidToString(area.metadata.area_id) }
+      })
+      expect(res.statusCode).toBe(200)
+      expect(res.body.errors).toBeUndefined()
+      const { totalClimbs, climbs: areaClimbs } = res.body.data.area
+      return { totalClimbs, climbIds: areaClimbs.map(climb => climb.id).sort() }
+    }
+
+    it('moves existing climbs from their areas to the parent area', async () => {
+      const { errors, data } = await updateClimbs(sector, [
+        { id: firstMovedId },
+        { id: secondMovedId, name: 'Renamed Climb' }
+      ])
+      expect(errors).toBeUndefined()
+      expect(data.updateClimbs).toEqual([
+        expect.objectContaining({
+          id: firstMovedId,
+          name: 'First Moved Climb',
+          grades: expect.objectContaining({ yds: '5.9' })
+        }),
+        expect.objectContaining({
+          id: secondMovedId,
+          name: 'Renamed Climb',
+          grades: expect.objectContaining({ yds: '5.10a' })
+        })
+      ])
+
+      expect(await queryArea(crag)).toEqual({ totalClimbs: 1, climbIds: [remainingId] })
+      expect(await queryArea(otherCrag)).toEqual({ totalClimbs: 0, climbIds: [] })
+      expect(await queryArea(sector)).toEqual({
+        totalClimbs: 3,
+        climbIds: [sectorClimbId, firstMovedId, secondMovedId].sort()
+      })
+
+      // Stats of the ancestors
+      expect((await queryArea(state)).totalClimbs).toBe(3)
+      expect((await queryArea(usa)).totalClimbs).toBe(4)
+
+      const res = await queryAPI({
+        app,
+        query: `
+          query MovedClimb($uuid: ID) {
+            climb(uuid: $uuid) {
+              pathTokens
+              parent { uuid }
+              metadata { lat lng leftRightIndex }
+            }
+          }
+        `,
+        variables: { uuid: firstMovedId }
+      })
+      expect(res.statusCode).toBe(200)
+      expect(res.body.data.climb).toEqual({
+        pathTokens: ['United States of America', 'Move State', 'Move Sector'],
+        parent: { uuid: muuidToString(sector.metadata.area_id) },
+        metadata: { lat: 44.36, lng: -121.14, leftRightIndex: 2 } // comes after the existing climb
+      })
+    })
+
+    it('does not list climbs twice when they are already in the parent area', async () => {
+      const { errors } = await updateClimbs(crag, [{ id: firstMovedId, name: 'Renamed Climb' }])
+      expect(errors).toBeUndefined()
+      expect(await queryArea(crag)).toEqual({ totalClimbs: 2, climbIds: [remainingId, firstMovedId].sort() })
+    })
+
+    it('does not move climbs to an area with subareas', async () => {
+      const { errors } = await updateClimbs(state, [{ id: firstMovedId }])
+      expect(errors[0].extensions.code).toBe('BAD_USER_INPUT')
+      expect(await queryArea(crag)).toEqual({ totalClimbs: 2, climbIds: [remainingId, firstMovedId].sort() })
+      expect((await queryArea(state)).totalClimbs).toBe(2)
+    })
+
+    it('does not move deleted climbs', async () => {
+      await climbs.deleteClimbs(user, crag.metadata.area_id, [muuid.from(firstMovedId)])
+      await updateClimbs(sector, [{ id: firstMovedId }])
+      expect(await queryArea(sector)).toEqual({ totalClimbs: 1, climbIds: [sectorClimbId] })
+    })
   })
 
   it('soft-deletes climbs with deleteClimbs and removes them from the parent area', async () => {

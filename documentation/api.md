@@ -68,6 +68,7 @@ For a climb, these fields describe the **parent area hierarchy** from the root a
 - `Climb.ancestors` is the root-first array of parent area UUIDs (matching `Area.uuid`).
 - `Climb.pathTokens` is the matching root-first array of area names.
 - The climb's own UUID is not included in these arrays; use `Climb.uuid` / `Climb.id` for the climb itself.
+- Both change when a climb is moved to another area (see [Move climbs to another area](#move-climbs-to-another-area)); the climb's UUID stays the same.
 
 ### `EntityTag.area` and `EntityTag.climb`
 
@@ -341,6 +342,21 @@ query ClimbByUuid($uuid: ID) {
   }
 }
 ```
+
+### Move climbs to another area
+
+`updateClimbs` moves existing climbs when `parentId` is not their current area. Only the climb IDs are required; fields that are left out, including the coordinates, keep their values. Moved climbs are listed after the climbs that are already in the area, unless `leftRightIndex` is sent. The new area can't have subareas. Requires the `editor` role.
+
+```graphql
+mutation MoveClimbs($newAreaId: ID!, $climbId: ID!) {
+  updateClimbs(input: { parentId: $newAreaId, changes: [{ id: $climbId }] }) {
+    uuid
+    name
+  }
+}
+```
+
+The returned climbs don't include `parent`, `ancestors` and `pathTokens`. Use the `climb` query to read them after the move.
 
 ## Data downloads and exports
 
