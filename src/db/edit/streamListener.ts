@@ -81,9 +81,15 @@ const onChange = async (change: ChangeStreamDocument): Promise<void> => {
     case 'update': {
       let dbOp: DBOperation = 'update'
       const source = DocumentKind[change.ns.coll]
-      const { fullDocument, _id, updateDescription } = change as ChangeStreamUpdateDocument
+      const { fullDocument, _id, updateDescription, txnNumber } = change as ChangeStreamUpdateDocument
       if (fullDocument?._deleting != null) {
         dbOp = 'delete'
+      }
+
+      // The stats job updates derived fields only, on almost every area. Like the derived updates in
+      // `recordChange`, these do not need their own full-document history entries.
+      if (source === DocumentKind.areas && operationType === 'update' && txnNumber == null && isStatsUpdate(updateDescription)) {
+        return await updateAreaIndex(fullDocument as AreaType, dbOp)
       }
 
       return await recordChange({
@@ -213,6 +219,15 @@ const isDerivedPathTokensUpdate = (updateDescription: UpdateDescriptionType | un
     field === '__v'
   )
 }
+
+const STATS_FIELD = /^(aggregate|totalClimbs|density|metadata\.(bbox|polygon))(\.|$)/
+
+/**
+ * True for updates of nothing but stats, which only the stats job makes (see `saveStats`). Edits by
+ * users also change stats, but they set `updatedAt` and run in a transaction.
+ */
+const isStatsUpdate = ({ updatedFields = {}, removedFields = [] }: ChangeStreamUpdateDocument['updateDescription']): boolean =>
+  Object.keys(updatedFields).concat(removedFields).every(field => STATS_FIELD.test(field))
 
 /**
  * Convert updated field events to array of fields.  Example:

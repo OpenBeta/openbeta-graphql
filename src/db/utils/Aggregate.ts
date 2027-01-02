@@ -5,6 +5,12 @@ import { ClimbType, ClimbGradeContextType, DisciplineType } from '../ClimbTypes.
 import { getScale, GradeBands, GradeBandTypes, isVScale } from '@openbeta/sandbag'
 import { logger } from '../../logger.js'
 
+export const emptyAggregate = (): AggregateType => ({
+  byGrade: [],
+  byDiscipline: {},
+  byGradeBand: { ...INIT_GRADEBAND }
+})
+
 export const mergeAggregates = (lhs: AggregateType, rhs: AggregateType): AggregateType => {
   return {
     byGrade: merge(lhs.byGrade, rhs.byGrade),
@@ -83,23 +89,15 @@ export const aggregateCragStats = (crag: AreaType): AggregateType => {
   const byGrade: Record<string, number> | {} = {}
   const disciplines: CountByDisciplineType = {}
 
-  const DEFAULT = {
-    byGrade: [],
-    byDiscipline: disciplines,
-    byGradeBand: {
-      ...INIT_GRADEBAND
-    }
-  }
-
   if ((crag.climbs?.length ?? 0) === 0) {
-    return DEFAULT
+    return emptyAggregate()
   }
 
   // Assumption: all climbs use the crag's grade context
   const cragGradeScales = gradeContextToGradeScales[crag.gradeContext]
   if (cragGradeScales == null) {
     logger.warn(`Area ${crag.area_name} (${crag.metadata.area_id.toUUID().toString()}) has  invalid grade context: '${crag.gradeContext}'`)
-    return DEFAULT
+    return emptyAggregate()
   }
 
   const climbs = crag.climbs as ClimbType[]
